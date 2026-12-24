@@ -97,7 +97,7 @@ test(fixture.configServer, async t => {
   assert.equal(site.address().address, defaults.host);
   assert.equal(site.address().port, port);
   const base = `http://${defaults.host}:${port}`;
-  const response = await fetch(base, { headers: { Origin: base } });
+  const response = await fetch(base + '/api/me', { headers: { Origin: base } });
   assert.equal(response.status, 200);
   assert.equal((await fetch(base, { headers: { Origin: 'https://other.invalid' } })).status, 403);
 });

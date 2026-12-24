@@ -1,3 +1,4 @@
+import { signedIn } from '../../tests/access.js';
 import { fixture } from '../../tests/i18n/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,15 +6,8 @@ import { setupModel } from '../../tests/model.js';
 
 test(fixture.http, { timeout: 30000 }, async t => {
   const { root, cwd, requests } = await setupModel(t);
-  const { createSite } = await import('./server.js');
-  const server = await createSite({ defaultWorkspace: cwd, dataDir: root });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => { server.close(); server.closeAllConnections(); });
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const get = path => fetch(base + path);
-  const post = (path, data, origin = base) => fetch(base + '/api/' + path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', origin }, body: JSON.stringify(data),
-  });
+  const get = await signedIn(t, { defaultWorkspace: cwd, dataDir: root });
+  const post = (path, data, origin) => get('/api/' + path, data, origin ? { origin } : {});
   const events = async response => (await response.text()).trim().split('\n').map(JSON.parse);
   assert.match(await (await get('/')).text(), /<script type="module" src="\.\.\/frontend\/main\.js"/);
   for (const file of ['index', 'zh-CN']) {

@@ -1,3 +1,4 @@
+import { signedIn } from '../../tests/access.js';
 import { fixture } from '../../tests/i18n/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,18 +6,11 @@ import { setupModel } from '../../tests/model.js';
 
 test(fixture.login, {timeout: 30000}, async t => {
   const { root, cwd } = await setupModel(t);
-  const { createSite } = await import('./server.js');
-  const site = await createSite({ defaultWorkspace: cwd, dataDir: root });
-  await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
-  t.after(() => { site.close(); site.closeAllConnections(); });
-  const base = `http://127.0.0.1:${site.address().port}/api/`;
-  const client = globalThis.fetch;
-  const post = (path, data) => client(base + path, {
-    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data),
-  });
+  const get = await signedIn(t, { defaultWorkspace: cwd, dataDir: root });
+  const post = (path, data, origin) => get('/api/' + path, data, origin ? { origin } : {});
   const answer = (event,value) => post('provider-answer', {id:event.id,value});
   const state = async provider => {
-    const text = await (await client(base + 'models')).text();
+    const text = await (await get('/api/models')).text();
     assert.doesNotMatch(text, /fixture-(access|refresh|secret)/);
     return JSON.parse(text).providers.find(p => p.id === provider);
   };

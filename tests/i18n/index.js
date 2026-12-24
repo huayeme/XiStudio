@@ -1,4 +1,7 @@
 export const fixture = {
+  access: 'protect the site and business routes through setup, login, restart and expiry',
+  install: 'expire and rotate one-time codes, throttle failures and serialize setup',
+  rollback: 'roll back owner creation if saving the first session fails',
   database: 'persist module tables in a single database and enforce foreign keys',
   databaseIntegrity: 'reject empty, corrupt and unrelated databases without changing them',
   databasePath: 'reject invalid storage paths and linked database files',

@@ -5,15 +5,12 @@ import { basename } from 'node:path';
 import { projectRoot } from '../project.js';
 import { loadConfig } from './config.js';
 import { openDatabase } from './database.js';
+import { createAccess } from './access.js';
+import { body, json } from './http.js';
 import { acquireInstance } from './instance.js';
 
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
 const statusCodes = { INVALID_INPUT: 400, NOT_FOUND: 404, BUSY: 409, CLOSED: 409, SEND_FAILED: 502 };
-
-function json(res, status, value) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify(value));
-}
 
 async function serveFile(path, res) {
   if (path === '/' || path === '/interface') {
@@ -27,18 +24,6 @@ async function serveFile(path, res) {
   if (!file) return json(res, 404, { code: 'NOT_FOUND' });
   res.writeHead(200, { 'Content-Type': types[match[1]] });
   res.end(file);
-}
-
-async function body(req) {
-  if (req.headers['content-type']?.split(';')[0] !== 'application/json') return null;
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > 1024 * 1024) return null;
-    chunks.push(chunk);
-  }
-  try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { return null; }
 }
 
 function authority(address, port) {
@@ -77,6 +62,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       return json(res, 403, { code: 'FORBIDDEN' });
     }
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+    if (await access.handle(req, res, pathname)) return;
     if (req.method === 'GET' && !pathname.startsWith('/api/')) return serveFile(pathname, res);
     if (req.method === 'GET' && pathname === '/api/models') {
       return json(res, 200, await getCatalog(workspace));
@@ -149,6 +135,14 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     });
   });
   const database = await openDatabase(dataDir);
+  let access;
+  try {
+    access = createAccess(database);
+  } catch (error) {
+    database.close();
+    throw new Error(i18n.access.storage, { cause: error });
+  }
+  server.once('listening', () => access.start(code => server.emit('setupCode', code)));
   server.once('close', () => {
     database.close();
     for (const [chat, timer] of idle) {
@@ -163,6 +157,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
 async function listen(config) {
   const { host, port } = config;
   const server = await createSite(config);
+  if (import.meta.main) server.once('setupCode', code => console.error(i18n.access.installCode(code)));
   try {
     await new Promise((resolve, reject) => {
       server.once('error', reject);

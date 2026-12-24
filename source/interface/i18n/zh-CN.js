@@ -51,6 +51,10 @@ export default {
     path: name => `config.json 的 ${name} 必须是有效的非空目录路径`,
     directory: (path, code) => `目录不可用：${path}（${code}）`,
   },
+  access: {
+    installCode: code => `XiStudio 一次性安装码（15 分钟内有效）：${code}`,
+    storage: '无法初始化站点鉴权数据',
+  },
   database: {
     invalidPath: '数据库目录或文件类型不正确，不允许使用链接',
     damaged: '数据库文件为空、损坏或格式无效',
