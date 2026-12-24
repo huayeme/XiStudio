@@ -45,6 +45,8 @@ export function createAccess(db) {
   const install = db.prepare('INSERT INTO auth_owner (id, salt, password_hash) VALUES (1, ?, ?)');
   const save = db.prepare('INSERT INTO auth_sessions (id, expires) VALUES (?, ?)');
   const session = db.prepare('SELECT expires FROM auth_sessions WHERE id=? AND expires>?');
+  const revoke = db.prepare('DELETE FROM auth_sessions WHERE id=?');
+  const streams = new Map();
   const sweep = db.prepare('DELETE FROM auth_sessions WHERE expires<=?');
   sweep.run(Date.now());
   const name = `xi_${digest(db.location()).slice(0, 16)}`;
@@ -61,8 +63,8 @@ export function createAccess(db) {
     publish(setupCode);
   }
 
-  function cookie(req, res, sid, persistent) {
-    const age = persistent ? `; Max-Age=${lifetime}` : '';
+  function cookie(req, res, sid, maxAge) {
+    const age = maxAge === undefined ? '' : `; Max-Age=${maxAge}`;
     const secure = req.socket.encrypted ? '; Secure' : '';
     res.setHeader('Set-Cookie', `${name}=${sid}; Path=/; HttpOnly; SameSite=Strict${age}${secure}`);
   }
@@ -87,7 +89,7 @@ export function createAccess(db) {
     }
     setupCode = undefined;
     failures = [];
-    cookie(req, res, sid, true);
+    cookie(req, res, sid, lifetime);
     json(res, credentials ? 201 : 200, { ok: true });
   }
 
@@ -129,7 +131,7 @@ export function createAccess(db) {
     const active = sid && session.get(digest(sid), Date.now());
     if (req.method === 'GET' && path === '/api/me') {
       const id = sid || token();
-      if (!sid) cookie(req, res, id, false);
+      if (!sid) cookie(req, res, id);
       json(res, 200, { setupRequired: !initialized.get(), authenticated: !!active, csrfToken: csrf(id),
         expiresInMs: active ? Math.max(0, active.expires - Date.now()) : undefined });
       return true;
@@ -153,9 +155,23 @@ export function createAccess(db) {
       await authenticate(req, res, path === '/api/setup');
       return true;
     }
+    if (post && path === '/api/logout') {
+      const id = digest(sid);
+      revoke.run(id);
+      for (const [stream, sessionId] of streams) {
+        if (sessionId === id) stream.destroy();
+      }
+      cookie(req, res, '', 0);
+      json(res, 200, { ok: true });
+      return true;
+    }
     if (post && (path === '/api/send' || path === '/api/provider-login')) {
       const timer = setTimeout(() => res.destroy(), Math.max(1, active.expires - Date.now())).unref();
-      res.once('close', () => clearTimeout(timer));
+      streams.set(res, digest(sid));
+      res.once('close', () => {
+        streams.delete(res);
+        clearTimeout(timer);
+      });
     }
     return false;
   }

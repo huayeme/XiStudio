@@ -60,6 +60,7 @@ export default {
     current: '当前登录',
     logout: '退出站点',
     logoutTitle: '退出站点？',
+    logoutFailed: '退出失败，请检查连接后重试',
     logoutText: '退出后需要重新输入访问密码才能继续使用。',
     change: '修改密码',
     oldPassword: '当前密码',

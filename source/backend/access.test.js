@@ -82,6 +82,35 @@ test(fixture.access, { timeout: 30000 }, async t => {
   assert.equal((await fresh.request('/api/models')).status, 401);
 });
 
+test(fixture.logout, { timeout: 30000 }, async t => {
+  const config = await deployment(t);
+  const { base, code, close } = await launch(t, config);
+  const client = browser(base);
+  const other = browser(base);
+  await client.state();
+  assert.equal((await client.request('/api/logout', {})).status, 401);
+  assert.equal((await client.request('/api/setup', { code, password })).status, 201);
+  await client.state();
+  await other.state();
+  assert.equal((await other.request('/api/login', { password })).status, 200);
+  const old = client.cookie;
+  assert.equal((await client.request('/api/logout', {}, { 'X-CSRF-Token': '' })).status, 403);
+  assert.equal((await client.request('/api/logout', {}, { origin: 'https://other.invalid' })).status, 403);
+  assert.ok((await client.state()).authenticated);
+  const response = await client.request('/api/logout', {});
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('set-cookie'), /^[^=]+=; .*Max-Age=0/);
+  assert.equal((await client.state()).authenticated, false);
+  const tab = browser(base, old);
+  assert.equal((await tab.request('/interface/')).url, base + '/interface/login');
+  assert.equal((await tab.request('/api/chats')).status, 401);
+  assert.ok((await other.state()).authenticated);
+  await close();
+  const next = await launch(t, config);
+  assert.equal((await browser(next.base, old).state()).authenticated, false);
+  assert.ok((await browser(next.base, other.cookie).state()).authenticated);
+});
+
 test(fixture.install, { timeout: 30000 }, async t => {
   const config = await deployment(t);
   const first = await launch(t, config);

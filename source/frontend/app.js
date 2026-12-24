@@ -1,4 +1,5 @@
 import { i18n } from '../interface/i18n/index.js';
+import { logoutSite } from './session.js';
 import * as chats from './chat.js';
 import { unavailable } from './unavailable.js';
 import {
@@ -418,7 +419,7 @@ export function mountApp(app, layout, compact) {
       onCancel: clearDialog,
       onConfirm() {
         clearDialog();
-        unavailable();
+        logoutSite().catch(() => showToast(i18n.security.logoutFailed, 'error'));
       },
     });
     if (fromSidebar) sidebar.setConfirmDialog?.(dialog);

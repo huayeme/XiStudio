@@ -1,7 +1,13 @@
 let csrfToken;
 let authenticated = false;
+let signingOut = false;
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('xi-session') : null;
+if (channel) channel.onmessage = event => {
+  if (authenticated && event.data === 'logout') lock();
+};
 
 function lock() {
+  authenticated = false;
   document.body.replaceChildren();
   location.replace('/interface/login');
 }
@@ -28,4 +34,16 @@ export async function request(path, data, signal) {
     throw new Error(code);
   }
   return response;
+}
+
+export async function logoutSite() {
+  if (signingOut) return;
+  signingOut = true;
+  try {
+    await request('logout', {}, AbortSignal.timeout(15000));
+    channel?.postMessage('logout');
+    lock();
+  } finally {
+    signingOut = false;
+  }
 }

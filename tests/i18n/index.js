@@ -1,4 +1,5 @@
 export const fixture = {
+  logout: 'revoke only the current session and reject its old cookie after restart',
   access: 'protect the site and business routes through setup, login, restart and expiry',
   install: 'expire and rotate one-time codes, throttle failures and serialize setup',
   rollback: 'roll back owner creation if saving the first session fails',
