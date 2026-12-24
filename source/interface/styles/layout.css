@@ -1,0 +1,332 @@
+.xs-app-frame {
+  display: grid;
+  grid-template-columns: var(--w-sidebar) minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  background: var(--bg);
+  overflow: hidden;
+  transition: grid-template-columns 200ms var(--ease);
+}
+.xs-app-frame.drawer-mode {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  isolation: isolate;
+}
+.drawer-mode > :is(.xs-chat-pane, .xs-side-shade, .xs-side) { grid-area: 1 / 1; }
+.xs-side-shade { z-index: 1; background: var(--scrim); }
+.drawer-mode .xs-side { z-index: 2; width: min(var(--w-sidebar), 85%); }
+.xs-app-frame.side-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+.xs-app-frame.side-collapsed .xs-side {
+  padding-inline: 0;
+  border-right-color: transparent;
+  overflow: hidden;
+}
+.xs-side {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--sp-3) var(--sp-3);
+  background: var(--bg-subtle);
+  border-right: 1px solid var(--hairline);
+  min-height: 0;
+}
+.xs-side-head {
+  gap: var(--gap-inline);
+  padding-left: var(--sp-3);
+  /* 收起按钮与会话状态栏共用水平中心。 */
+  margin-inline-end: calc((var(--h-md) - var(--topbar-button)) / 2);
+  box-shadow: none;
+}
+.xs-side-name,
+.xs-side-user {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xs-chat-top-left .xs-side-name { max-width: 50%; }
+.xs-side-new { justify-content: flex-start; }
+html:not([data-mobile]) .xs-side-new {
+  height: 40px;
+  flex: none;
+  --bg-button-hover: var(--new-chat-hover);
+}
+html:not([data-mobile]) .xs-side-new svg { width: 18px; height: 18px; }
+html:not([data-mobile]) .xs-side-new:enabled:active {
+  background: var(--new-chat-pressed);
+}
+html[data-theme="light"] .drawer-mode .xs-side { box-shadow: var(--shadow-md); }
+.xs-side-group {
+  min-height: var(--h-md);
+  padding-left: var(--sp-3);
+}
+.xs-side .xs-side-list { margin-block: var(--gap-control); }
+.xs-side-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-option);
+}
+.xs-sess {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-inline);
+  padding: var(--sp-2) 0 var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+.xs-sess-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  text-align: left;
+}
+/* 没有行尾操作列时，标题和时间也要留出与行首相同的边距。 */
+.xs-sess-main:last-child { margin-inline-end: var(--sp-3); }
+.xs-sess-title {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xs-branch-title {
+  display: flex;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+.xs-branch-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+input.xs-sess-title {
+  min-width: 0;
+  height: 1lh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-overflow: clip;
+}
+.xs-sess-acts {
+  display: grid;
+  align-self: stretch;
+  place-items: center;
+  width: var(--h-md);
+  flex: none;
+  color: var(--fg-muted);
+}
+.xs-sess-acts .ui-icon-btn { opacity: 0; pointer-events: none; }
+/* 触屏没有悬停，行尾操作始终可点。 */
+:root[data-mobile] .xs-sess-acts .ui-icon-btn,
+.xs-sess-acts .ui-icon-btn:has(.ui-dot),
+.xs-sess:hover .ui-icon-btn,
+.xs-sess-acts .ui-icon-btn:is(:focus-visible, [aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.xs-side-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  padding-top: var(--gap-control);
+  border-top: 1px solid var(--hairline);
+}
+.xs-side-user { flex: 1; }
+.xs-avatar {
+  width: var(--h-md);
+  height: var(--h-md);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+}
+
+.xs-chat-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+.xs-chat-top {
+  padding: 0 var(--sp-6);
+}
+.xs-chat-top-left {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+.xs-chat-top-left .t-heading,
+.xs-chat-foot .ui-alert-bar-text .t-caption {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xs-chat-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex: none;
+}
+.xs-chat-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-6) var(--sp-8);
+  display: flex;
+  flex-direction: column;
+}
+.xs-chat-body.empty-mode {
+  justify-content: safe center;
+  align-items: center;
+  gap: var(--gap-section);
+}
+.xs-greeting {
+  max-width: 100%;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.xs-chat-body.empty-mode > .xs-composer { flex: none; }
+.xs-composer {
+  width: 100%;
+  max-width: var(--w-chat);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-control);
+  padding: var(--sp-4) var(--sp-3) var(--sp-3);
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-composer);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.xs-composer:focus-within {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-md);
+}
+.xs-composer textarea:focus-visible { box-shadow: none; }
+.xs-composer.dragover {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+.xs-composer textarea {
+  width: 100%;
+  field-sizing: content;
+  min-height: var(--sp-6);
+  max-height: 4lh;
+  padding: 0 var(--sp-2);
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  font-size: var(--fs-body);
+  line-height: 1.55;
+}
+.xs-composer .xs-send { color: var(--fg); }
+.xs-composer .xs-send:disabled { color: var(--fg-muted); }
+.xs-composer .xs-send:hover:not(:disabled) { background: transparent; }
+.xs-composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-inline);
+}
+.xs-composer-left {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+.xs-composer-right {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.xs-chat-foot {
+  flex: none;
+  padding: var(--sp-3) var(--sp-8) var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-control);
+}
+.xs-chat-foot .ui-alert-bar {
+  width: 100%;
+  max-width: var(--w-chat);
+}
+
+/* Bare document message stream */
+.xs-stream {
+  width: 100%;
+  max-width: var(--w-chat);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+}
+.xs-stream > .ui-section,
+.xs-msg-user { scroll-margin-block: var(--gap-section); }
+.xs-msg-user,
+.xs-msg-ai {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-control);
+}
+.xs-msg-user {
+  align-self: flex-end;
+  align-items: flex-end;
+  max-width: 82%;
+  gap: var(--sp-1);
+}
+.xs-msg-user > span {
+  max-width: 100%;
+  background: var(--bg-control);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-xl);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.xs-msg-ai { min-width: 0; }
+.xs-msg-ai > p, .xs-msg-user .ui-alert-bar-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.xs-msg-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+}
+
+.ui-modal-subpage-body.xs-history {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.xs-history .ui-search {
+  flex: none;
+  margin-bottom: var(--gap-control);
+}
+.xs-history .ui-actions { flex-wrap: wrap; }
+.xs-history label { cursor: pointer; }
+.xs-history-list { overscroll-behavior: contain; }
+.xs-stream mark { background: transparent; color: var(--accent-fg); font-weight: var(--fw-medium); }
+
+/* 短字段与标签同行，右侧与标准操作按钮等宽。 */
+.ui-row:has(> .ui-row-control :is(.xs-default-thinking, .xs-profile-name)) {
+  flex-wrap: nowrap;
+}
+.ui-row-control:has(:is(.xs-default-thinking, .xs-profile-name)) { width: var(--w-setting-short); }
+.ui-row-control :is(.xs-default-thinking, .xs-profile-name) { width: 100%; }

@@ -1,0 +1,253 @@
+import { unavailable } from '../unavailable.js';
+import {
+  createButton, createEmptyState, createField, createFormSection,
+  createIconButton, createReadOnlyText, createSearchItem, createSegmented, createSettingRow,
+  createSwitch, el, iconEl, withInputTarget, openConfirmDialog, showCopyFeedback, showToast,
+} from '../../interface/components/index.js';
+import { openPromptPage } from './prompts.js';
+
+export const workspaceEntries = [
+  { catId: 'workspace', title: '工作区', detail: '当前工作区' },
+  ...['名称', '目录', '对话数量', '信任策略'].map(title => ({ catId: 'workspace', title, detail: '工作区' })),
+  { catId: 'workspace', page: 'switch', title: '切换工作区', detail: '工作区' },
+  { catId: 'workspace', page: 'prompt', title: '项目提示词', detail: '工作区' },
+  { catId: 'workspace', page: 'resources', title: '扩展与技能', detail: '工作区' },
+];
+
+const isTrusted = ws => ws.policy === 'trust';
+
+function renderResources(body, ctx, ws) {
+  const trusted = isTrusted(ws);
+  const pending = ws.resources.filter(item => (item.override ?? item.enabled) !== item.loaded).length;
+  const reload = createButton(pending ? `重新加载 (${pending})` : '重新加载', {
+    icon: 'refresh', disabled: !trusted,
+    onClick: unavailable,
+  });
+  const list = createFormSection('项目资源', {
+    actions: reload,
+    subtitle: trusted ? '' : '工作区未受信任，无法加载资源。',
+  });
+  for (const item of ws.resources) {
+    const enabled = item.override ?? item.enabled;
+    const state = enabled !== item.loaded ? '待重新加载' : item.loaded ? '已加载' : '未加载';
+    const toggle = createSwitch({
+      label: item.name, checked: enabled, disabled: !trusted,
+      onChange(value) {
+        item.override = value;
+        ctx.rerender();
+      },
+    });
+    const restore = createIconButton('undo', {
+      label: '恢复继承设置：' + item.name, disabled: !trusted || item.override == null,
+      onClick() {
+        delete item.override;
+        ctx.rerender();
+      },
+    });
+    const remove = createIconButton('trash', {
+      label: '备份并移除：' + item.name, disabled: !trusted,
+      onClick: () => openConfirmDialog({
+        title: '备份并移除「' + item.name + '」？', confirmLabel: '备份并移除',
+        description: '将 ' + item.path + ' 移至资源备份目录。',
+        onConfirm: unavailable,
+      }),
+    });
+    const description = trusted ? item.kind + ' · ' + state : item.kind;
+    const row = createSettingRow(item.name, [restore, remove, toggle.root], { description });
+    row.title = item.path;
+    list.append(row);
+  }
+  if (!ws.resources.length) list.append(createEmptyState({ icon: 'plug', title: '暂无扩展与技能' }));
+  body.append(list);
+
+  if (ws.packages.length) {
+    const packages = createFormSection('资源包');
+    for (const pkg of ws.packages) {
+      const action = pkg.managed ? '卸载' : '移除来源';
+      const remove = createButton(action, {
+        variant: 'destructive', disabled: !trusted,
+        onClick: () => openConfirmDialog({
+          title: action + '「' + pkg.name + '」？', confirmLabel: action,
+          description: pkg.managed ? '将卸载此工作区的资源包，此后不再加载。' : '仅移除来源，保留本地文件。',
+          onConfirm: unavailable,
+        }),
+      });
+      packages.append(createSettingRow(pkg.name, remove));
+    }
+    body.append(packages);
+  }
+}
+
+// 只用来比较目录，不访问文件系统，也不改动显示的原路径。
+function directoryKey(dir) {
+  const path = dir.replaceAll('\\', '/').replace(/\/+$/, '') || '/';
+  return /^[a-z]:/i.test(path) ? path.toLowerCase() : path;
+}
+
+export function createWorkspaceStore() {
+  const current = {
+    name: 'XiStudio', dir: '', sessions: [], policy: 'block',
+    prompt: { enabled: true, files: {}, body: '' },
+    sources: [], resources: [], packages: [],
+  };
+  const favorites = new Map();
+
+  function renderSwitcher(body) {
+    const form = el('form', 'ui-section');
+    const line = el('div', 'ui-section-head');
+    const input = el('input', 'ui-input');
+    input.ariaLabel = '工作区路径';
+    input.placeholder = '输入工作区路径';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    const currentKey = current.dir && directoryKey(current.dir);
+
+    const save = createButton('收藏', {
+      icon: 'star',
+      onClick: unavailable,
+    });
+    const change = createButton('切换', { type: 'submit', variant: 'submit' });
+    function syncActions() {
+      const dir = input.value.trim();
+      const key = directoryKey(dir);
+      const saved = Boolean(dir) && favorites.has(key);
+      save.disabled = !dir || saved;
+      save.querySelector('.ui-btn-label').textContent = saved ? '已收藏' : '收藏';
+      change.disabled = !dir || key === currentKey;
+    }
+    input.oninput = syncActions;
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (!change.disabled) unavailable();
+    };
+    const actions = el('div', 'ui-section-actions');
+    actions.append(save, change);
+    line.append(withInputTarget(input), actions);
+    form.append(line);
+    body.append(form);
+
+    const list = createFormSection('已收藏的工作区');
+    const heading = list.firstElementChild;
+    body.append(list);
+    function renderFavorites() {
+      syncActions();
+      list.replaceChildren(heading);
+      if (!favorites.size) list.append(createEmptyState({ title: '还没有收藏的工作区' }));
+      for (const [key, ws] of favorites) {
+        const row = el('div', 'ui-row');
+        const select = createSearchItem({ icon: 'folder', title: ws.name, detail: ws.dir });
+        select.title = ws.dir;
+        if (ws === current) {
+          select.disabled = true;
+          select.setAttribute('aria-current', 'true');
+          const check = iconEl('check', 'ui-search-item-icon');
+          check.style.color = 'var(--success)';
+          select.append(check);
+        }
+        select.onclick = unavailable;
+        const remove = createIconButton('close', {
+          label: '取消收藏 ' + ws.name,
+          onClick() {
+            favorites.delete(key);
+            renderFavorites();
+          },
+        });
+        row.append(select, remove);
+        list.append(row);
+      }
+    }
+    renderFavorites();
+  }
+
+  function open(page, modal) {
+    const ws = current;
+    if (page === 'switch') {
+      modal.pushSubpage({ title: '切换工作区', render: renderSwitcher });
+    } else if (page === 'prompt') {
+      openPromptPage(modal, ws.prompt, ws.sources);
+    } else if (page === 'resources') {
+      modal.pushSubpage({
+        title: '扩展与技能',
+        render: (body, ctx) => renderResources(body, ctx, ws),
+      });
+    }
+  }
+
+  function render(content, modal) {
+    const ws = current;
+    const info = createFormSection('当前工作区', {
+      actions: createButton('切换', { onClick: () => open('switch', modal) }),
+    });
+    const name = el('input', 'ui-input');
+    name.ariaLabel = '工作区名称';
+    name.maxLength = 80;
+    name.value = ws.name;
+    const field = createField(name);
+    field.root.classList.add('xs-mobile-short');
+    name.oninput = () => field.setError('');
+    name.onkeydown = e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        if (name.value !== ws.name) e.preventDefault();
+        name.value = ws.name;
+        field.setError('');
+      }
+      if (e.key === 'Enter') name.blur();
+    };
+    name.onchange = () => {
+      name.value = name.value.trim();
+      if (!name.value) return field.setError('请输入工作区名称');
+      if (name.value === ws.name) return;
+      name.value = ws.name;
+      unavailable();
+    };
+    const path = el('div', 'ui-input-wrap');
+    const dir = createReadOnlyText({ label: '工作区目录', text: ws.dir });
+    const copy = createIconButton('copy', {
+      label: '复制目录', size: 'sm', disabled: !ws.dir,
+      async onClick() {
+        try {
+          await navigator.clipboard.writeText(ws.dir);
+          showCopyFeedback(copy);
+        } catch {
+          document.getSelection()?.selectAllChildren(dir);
+          showToast('请手动复制选中的目录');
+        }
+      },
+    });
+    copy.classList.add('ui-input-action');
+    path.append(dir, copy);
+    info.append(
+      createSettingRow('名称', field.root),
+      createSettingRow('目录', path),
+      createSettingRow('对话数量', el('span', 't-body xs-workspace-count', ws.sessions.length)),
+    );
+
+    const project = createFormSection('项目配置');
+    const policy = createSegmented({
+      label: '信任策略', value: ws.policy,
+      options: [
+        { value: 'trust', label: '信任' },
+        { value: 'block', label: '不信任' },
+      ],
+      onChange(value) {
+        policy.setValue(ws.policy);
+        unavailable();
+      },
+    });
+    policy.root.classList.add('xs-mobile-short');
+    project.append(
+      createSettingRow('信任策略', policy.root),
+      createSettingRow('项目提示词', createButton('编辑', { onClick: () => open('prompt', modal) })),
+      createSettingRow('扩展与技能', createButton('管理', { onClick: () => open('resources', modal) })),
+    );
+    info.classList.add('xs-workspace-section');
+    project.classList.add('xs-workspace-section');
+    content.append(info, project);
+  }
+
+  return {
+    get current() { return current; },
+    render, open,
+  };
+}
