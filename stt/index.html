@@ -5,6 +5,7 @@
 <title>STT · 语音转文字</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f6f5;color:#172724;font:16px/1.6 system-ui,sans-serif}main{margin:9vh auto;width:min(92%,670px)}small{color:#18725c;letter-spacing:.06em}h1{font-size:28px;margin:6px 0 22px}section{background:white;border:1px solid #dfe6e3;border-radius:18px;padding:clamp(16px,4vw,28px)}div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{border:0;cursor:pointer;font:inherit;border-radius:10px;padding:10px 16px;background:#edf2f0;color:inherit}#live,#record{background:#116a56;color:white}#live.active,#record.active{background:#b43441}button:disabled{opacity:.5;cursor:default}textarea{display:block;resize:vertical;width:100%;min-height:235px;padding:15px;font:inherit;border:1px solid #d7e1dd;border-radius:10px;margin:16px 0}p,output{font-size:14px;color:#586961}output{flex:1}button:focus-visible,textarea:focus{outline:2px solid #19a783}
+#call{background:#204974;color:white}#call.active{background:#b43441}#panel{margin:16px 0;background:#f3f7fb;border-radius:12px;padding:14px}#state{flex:1}#clock{font-variant-numeric:tabular-nums}#history{display:block;max-height:32vh;overflow:auto;overflow-wrap:anywhere}#history p{white-space:pre-wrap;color:#172724}#history strong{color:#204974}
 </style>
 <main>
 <small>STT LAB　/　Vercel AI SDK</small>
@@ -13,19 +14,23 @@
 <label id="credentials" hidden>OpenAI API Key
 <input id="key" type="password" placeholder="仅本页临时使用，直连 OpenAI" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin:6px 0 18px;padding:12px;border-radius:9px;border:1px solid #d7e1dd;font-size:16px">
 </label>
-<div><button id="live" hidden>实时听写</button><button id="record">开始录音</button><button id="choose">选择音频</button></div>
+<div><button id="live" hidden>实时听写</button><button id="record">开始录音</button><button id="choose">选择音频</button><button id="call" hidden>语音通话</button></div>
+<aside id="panel" hidden>
+<div><span id="state" role="status"></span><time id="clock"></time><button id="mute" hidden>静音</button><button id="play" hidden>播放声音</button></div>
+<div id="history" role="log"></div><audio autoplay playsinline></audio>
+</aside>
 <input type="file" hidden accept=".webm,.mp4,.mp3,.m4a,.flac,.mpeg,.mpga,.wav,.ogg">
 <textarea aria-label="转写结果" placeholder="转写结果会追加到这里，可直接编辑。"></textarea>
 <div><output>准备就绪</output><button id="copy">复制</button></div>
 </section>
-<p><span id="hint" hidden>实时听写使用 gpt-live-transcribe，边说边显示，停止后可编辑。普通录音使用 gpt-transcribe。</span>停止录音或选择文件后，音频将发往 OpenAI 转写，按 API 用量计费。本地不保存录音。单次录音最长 2 分钟，文件上限 25 MB。</p>
+<p><span id="hint" hidden>语音通话使用 gpt-realtime-2.1，实时发送音频，通话与字幕按 API 用量计费，单次最多 2 分钟。实时听写使用 gpt-live-transcribe，边说边显示，停止后可编辑。普通录音使用 gpt-transcribe。</span>停止录音或选择文件后，音频将发往 OpenAI 转写，按 API 用量计费。本地不保存录音。单次录音最长 2 分钟，文件上限 25 MB。</p>
 </main>
 <script type="module">
 const key = document.querySelector('#key');
 const direct = typeof stt !== 'undefined';
 key.parentElement.hidden = !direct;
 window.addEventListener('pagehide', () => { key.value = ''; });
-const [live,record,choose,copy] = document.querySelectorAll('button');
+const [live,record,choose,copy] = ['live','record','choose','copy'].map(id => document.getElementById(id));
 live.hidden = document.querySelector('#hint').hidden = !direct;
 const file = document.querySelector('input[type=file]'), text = document.querySelector('textarea'), status = document.querySelector('output');
 let recorder, timer;
@@ -35,7 +40,7 @@ function reset(message) {
   recorder = null;
   record.className = '';
   record.textContent = '开始录音';
-  live.disabled = record.disabled = choose.disabled = false;
+  call.disabled = live.disabled = record.disabled = choose.disabled = false;
   status.value = message;
 }
 function ready() {
@@ -51,7 +56,7 @@ async function recognize(blob, ext) {
 }
 async function upload(blob, ext) {
   if (!blob.size || blob.size > 25000000) return reset('音频为空或超过 25 MB');
-  live.disabled = record.disabled = choose.disabled = true;
+  call.disabled = live.disabled = record.disabled = choose.disabled = true;
   status.value = '正在转写…';
   const start = performance.now();
   try {
@@ -76,7 +81,7 @@ record.onclick = async () => {
     return;
   }
   if (!ready()) return;
-  live.disabled = record.disabled = choose.disabled = true;
+  call.disabled = live.disabled = record.disabled = choose.disabled = true;
   status.value = '等待麦克风授权…';
   let stream;
   try {
@@ -118,7 +123,7 @@ live.onclick = async () => {
     text.value = previous + (previous && value ? '\n' : '') + value;
     text.scrollTop = text.scrollHeight;
   };
-  live.disabled = record.disabled = choose.disabled = key.disabled = text.readOnly = true;
+  call.disabled = live.disabled = record.disabled = choose.disabled = key.disabled = text.readOnly = true;
   status.value = '等待麦克风授权…';
   let message;
   try {
@@ -141,6 +146,106 @@ live.onclick = async () => {
     live.className = '';
     key.disabled = text.readOnly = false;
     reset(message);
+  }
+};
+const call = document.querySelector('#call'), mute = document.querySelector('#mute');
+const callPanel = document.querySelector('#panel'), historyBox = document.querySelector('#history');
+const speaker = document.querySelector('audio'), play = document.querySelector('#play');
+const state = document.querySelector('#state'), clock = document.querySelector('#clock');
+let hangup;
+window.addEventListener('pagehide', () => hangup?.());
+call.hidden = !direct;
+function conversation() {
+  const rows = new Map();
+  historyBox.replaceChildren();
+  function line(id, who, value, append = false) {
+    if (!id) return;
+    const follow = historyBox.scrollHeight - historyBox.scrollTop - historyBox.clientHeight < 64;
+    if (!rows.has(id)) {
+      const row = document.createElement('p');
+      const label = document.createElement('strong'), content = document.createElement('span');
+      label.textContent = who + '　';
+      row.append(label, content);
+      historyBox.append(row);
+      rows.set(id, content);
+    }
+    const content = rows.get(id);
+    if (value != null) content.textContent = (append ? content.textContent : '') + value;
+    if (follow) historyBox.scrollTop = historyBox.scrollHeight;
+  }
+  return item => {
+    const id = item.item_id;
+    switch (item.type) {
+      case 'play-blocked': play.hidden = false; break;
+      case 'input_audio_buffer.speech_started': state.textContent = '正在听你说'; break;
+      case 'input_audio_buffer.speech_stopped': state.textContent = '正在思考'; break;
+      case 'output_audio_buffer.started': state.textContent = '正在回答'; break;
+      case 'output_audio_buffer.stopped': state.textContent = '请说话'; break;
+      case 'input_audio_buffer.committed': line(id, '我'); break;
+      case 'conversation.item.input_audio_transcription.delta': line(id, '我', item.delta, true); break;
+      case 'conversation.item.input_audio_transcription.completed': line(id, '我', item.transcript); break;
+      case 'conversation.item.input_audio_transcription.failed': line(id, '我', '（未能识别）'); break;
+      case 'response.output_audio_transcript.delta': line(id, '助手', item.delta, true); break;
+      case 'response.output_audio_transcript.done': line(id, '助手', item.transcript); break;
+    }
+  };
+}
+play.onclick = async () => {
+  try { await speaker.play(); play.hidden = true; } catch { state.textContent = '请允许浏览器播放声音'; }
+};
+call.onclick = async () => {
+  if (hangup) return hangup();
+  if (!ready()) return;
+  const controls = new AbortController();
+  const {signal} = controls;
+  const event = conversation();
+  let ticker, timeout;
+  const finish = (message = '通话已结束') => {
+    if (signal.aborted) return;
+    controls.abort();
+    clearInterval(ticker);
+    clearTimeout(timeout);
+    hangup = mute.onclick = null;
+    key.disabled = call.disabled = record.disabled = live.disabled = choose.disabled = false;
+    call.textContent = '语音通话';
+    call.className = '';
+    play.hidden = mute.hidden = true;
+    state.textContent = message;
+    status.value = '准备就绪';
+  };
+  hangup = finish;
+  callPanel.hidden = false;
+  key.disabled = record.disabled = live.disabled = choose.disabled = true;
+  call.textContent = '挂断';
+  call.className = 'active';
+  state.textContent = '连接中…';
+  clock.textContent = '00:00';
+  status.value = '通话期间暂停听写和录音';
+  timeout = setTimeout(() => finish('连接超时，请重试'), 30000);
+  function connected(setMuted) {
+    clearTimeout(timeout);
+    state.textContent = '已接通，请说话';
+    let muted = false;
+    mute.hidden = false;
+    mute.textContent = '静音';
+    mute.onclick = () => {
+      muted = !muted;
+      setMuted(muted);
+      mute.textContent = muted ? '取消静音' : '静音';
+      state.textContent = muted ? '麦克风已关闭' : '请说话';
+    };
+    const start = performance.now();
+    ticker = setInterval(() => {
+      const seconds = Math.floor((performance.now()-start)/1000);
+      clock.textContent = [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+    }, 500);
+    timeout = setTimeout(() => finish('已达 2 分钟测试上限'), 120000);
+  }
+  try {
+    await stt.startCall({apiKey:key.value.trim(), signal, speaker, event, connected, fail:finish});
+  } catch (e) {
+    const errors = {400:'不支持当前通话配置',401:'密钥无效',403:'没有模型权限',404:'模型不可用',429:'请检查 API 额度或请求频率'};
+    finish(e.name === 'NotAllowedError' ? '请允许麦克风权限' : errors[e.statusCode] || '连接失败，请检查麦克风与网络');
   }
 };
 copy.onclick = async () => {

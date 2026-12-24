@@ -118,3 +118,5 @@ export async function listen(apiKey, controls, update, started) {
     release();
   }
 }
+
+export { startCall } from './call.js';
