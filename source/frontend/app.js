@@ -25,12 +25,11 @@ import { archiveEntry, importEntry } from './features/settings-index.js';
 
 const root = document.documentElement;
 
-export function mountApp(app, layout, compact) {
+export function mountApp(app, layout, compact, preferences) {
   const mobile = root.hasAttribute('data-mobile') ? layout : null;
   let activeSession = { mode: 'empty' };
   let sidebar;
-  const profileState = { displayName: i18n.chat.user };
-  const appearance = { greet: true, thinking: true, tools: 'collapsed' };
+  const { profile: profileState, appearance } = preferences;
   let syncModel;
 
   const frame = el('div', 'xs-app-frame');
@@ -426,12 +425,12 @@ export function mountApp(app, layout, compact) {
   sideAvatar.setAttribute('aria-hidden', 'true');
   const sideUser = el('span', 'xs-side-user');
   function syncProfile(avatar) {
-    const { displayName, customAvatar } = profileState;
+    const { displayName } = profileState;
+    const customAvatar = profileState.avatar && `../api/avatar?v=${profileState.avatar}`;
     sideUser.title = sideUser.textContent = displayName;
-    sideAvatar.textContent = Array.from(displayName)[0].toUpperCase();
+    sideAvatar.textContent = customAvatar ? '' : Array.from(displayName)[0].toUpperCase();
     sideAvatar.classList.toggle('photo', Boolean(customAvatar));
     sideAvatar.style.backgroundImage = customAvatar ? `url(${customAvatar})` : '';
-    if (customAvatar) sideAvatar.textContent = '';
     if (avatar) {
       avatar.textContent = sideAvatar.textContent;
       avatar.className = sideAvatar.className;
@@ -659,9 +658,9 @@ export function mountApp(app, layout, compact) {
 
   function syncAppearance() {
     const greeting = chatBody.querySelector('.xs-greeting');
-    if (greeting) greeting.hidden = !appearance.greet;
-    const thinking = chatBody.querySelector('[data-thinking]');
-    if (thinking) thinking.hidden = !appearance.thinking;
+    if (greeting) greeting.hidden = !appearance.greeting;
+    for (const thinking of chatBody.querySelectorAll('[data-thinking]')) thinking.hidden = !appearance.thinking;
+    for (const panel of chatBody.querySelectorAll('details:not([data-thinking])')) panel.open = appearance.tools === 'expanded';
   }
 
   const attachmentDrafts = new WeakMap();
@@ -850,7 +849,7 @@ export function mountApp(app, layout, compact) {
   }
 
   const settings = createSettings({
-    app, mobile, chatBody, workspaces, syncModel: () => syncModel?.(), profileState, appearance,
+    app, mobile, workspaces, syncModel: () => syncModel?.(), preferences,
     syncProfile, syncAppearance, confirmDiscardChanges, renderPrivacy, showHistory, confirmLogout,
   });
   const { settingsModal, openSettingsCategory, composerModel } = settings;

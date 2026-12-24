@@ -1,4 +1,5 @@
 import { i18n } from '../../interface/i18n/index.js';
+import { applyTheme, encodeAvatar } from '../preferences.js';
 import { openLogin } from './login.js';
 import { catalog, logout, saveDefault } from '../chat.js';
 import { unavailable } from '../unavailable.js';
@@ -29,26 +30,43 @@ import { openPromptPage } from './prompts.js';
 import { searchableSettings, archiveEntry, systemPromptEntry } from './settings-index.js';
 const keyLabels = { 'amazon-bedrock': i18n.settings.awsCredentials, 'google-vertex': i18n.settings.googleCredentials, 'github-copilot': i18n.providers.token, huggingface: i18n.providers.token };
 
-const root = document.documentElement;
-let settingsThemeOpt = null;
-let themeMode = 'system';
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
-function applyTheme(next) {
-  themeMode = next;
-  const resolved = next === 'system' ? (systemDark.matches ? 'dark' : 'light') : next;
-  root.dataset.theme = resolved;
-  settingsThemeOpt?.setValue(next);
-}
-
-systemDark.addEventListener('change', () => {
-  if (themeMode === 'system') applyTheme('system');
-});
-
 export function createSettings({
-  app, mobile, chatBody, workspaces, syncModel, profileState, appearance,
+  app, mobile, workspaces, syncModel, preferences,
   syncProfile, syncAppearance, confirmDiscardChanges, renderPrivacy, showHistory, confirmLogout,
 }) {
+  const { profile: profileState, appearance } = preferences;
   let returnToChat = false;
+  let avatarBusy = false;
+
+  async function changeAppearance(key, value) {
+    const saving = preferences.update('appearance', key, value);
+    if (key === 'theme') applyTheme(value);
+    else syncAppearance();
+    if (!await saving) {
+      applyTheme(appearance.theme);
+      syncAppearance();
+      if (settingsModal.getActive() === 'appearance') settingsModal.refresh();
+      showToast(i18n.settings.saveFailed, 'error');
+    }
+  }
+
+  async function changeAvatar(file) {
+    if (avatarBusy) return;
+    avatarBusy = true;
+    try {
+      const image = file && await encodeAvatar(file).catch(() => null);
+      if (file && !image) return showToast(i18n.settings.invalidAvatar, 'error');
+      await preferences.setAvatar(image);
+      syncProfile();
+    } catch {
+      showToast(i18n.settings.avatarFailed, 'error');
+    } finally {
+      avatarBusy = false;
+      const active = settingsModal.getActive();
+      if (!active || active === 'general') settingsModal.refresh();
+    }
+  }
+
   function revealSetting({ section, title }) {
     const pane = settingsModal.root.querySelector('.ui-modal-subpage:not([hidden]) .ui-modal-subpage-body')
       || settingsModal.root.querySelector('.ui-settings-content');
@@ -239,7 +257,6 @@ export function createSettings({
     onClose: closeSettings,
     renderContent(content, catId) {
       rootDirty = null;
-      settingsThemeOpt = null;
 
       if (catId === 'general') {
         const s1 = createFormSection(i18n.settings.profile);
@@ -250,29 +267,19 @@ export function createSettings({
             const picker = el('input');
             picker.type = 'file';
             picker.accept = 'image/*';
-            picker.onchange = async () => {
+            picker.onchange = () => {
               const file = picker.files[0];
-              if (!file) return;
-              const image = new Image();
-              image.src = URL.createObjectURL(file);
-              try { await image.decode(); } catch { URL.revokeObjectURL(image.src); return; }
-              if (profileState.customAvatar) URL.revokeObjectURL(profileState.customAvatar);
-              profileState.customAvatar = image.src;
-              settingsModal.refresh();
+              if (file) changeAvatar(file);
             };
             picker.click();
           },
         });
-        const clearAvatarBtn = profileState.customAvatar
+        const clearAvatarBtn = profileState.avatar
           ? createButton(i18n.settings.clear, {
               variant: 'destructive',
               onClick: () => openConfirmDialog({
                 title: i18n.settings.avatarTitle, description: i18n.settings.avatarText,
-                onConfirm() {
-                  URL.revokeObjectURL(profileState.customAvatar);
-                  profileState.customAvatar = null;
-                  settingsModal.refresh();
-                },
+                onConfirm: () => changeAvatar(null),
               }),
             })
           : null;
@@ -281,11 +288,22 @@ export function createSettings({
         const nameInput = el('input', 'ui-input');
         nameInput.classList.add('xs-profile-name');
         nameInput.value = profileState.displayName;
-        nameInput.onchange = () => {
-          profileState.displayName = nameInput.value.trim() || i18n.chat.user;
-          nameInput.value = profileState.displayName;
+        nameInput.maxLength = 128;
+        nameInput.onkeydown = event => {
+          if (event.key === 'Enter' && !event.isComposing) nameInput.blur();
+        };
+        nameInput.onchange = async () => {
+          const name = nameInput.value.trim() || i18n.chat.user;
+          nameInput.value = name;
+          if (name === profileState.displayName) return;
+          const saving = preferences.update('profile', 'displayName', name);
           syncProfile(avatarEl);
-          showToast(i18n.settings.nameUpdated);
+          if (await saving) showToast(i18n.settings.nameUpdated);
+          else {
+            syncProfile(avatarEl);
+            if (!settingsModal.getActive() || settingsModal.getActive() === 'general') settingsModal.refresh();
+            showToast(i18n.settings.saveFailed, 'error');
+          }
         };
 
         s1.append(
@@ -295,24 +313,22 @@ export function createSettings({
         content.append(s1);
       } else if (catId === 'appearance') {
         const s = createFormSection(i18n.settings.reading);
-        settingsThemeOpt = createSegmented({
-          value: themeMode,
+        const settingsThemeOpt = createSegmented({
+          value: appearance.theme,
           options: [
             { value: 'system', label: i18n.settings.system },
             { value: 'light', label: i18n.settings.light },
             { value: 'dark', label: i18n.settings.dark },
           ],
-          onChange(v) {
-            applyTheme(v);
-          },
+          onChange: value => changeAppearance('theme', value),
         });
         const greetRow = createSwitchRow(i18n.settings.greeting, {
-          checked: appearance.greet,
-          onChange(v) { appearance.greet = v; syncAppearance(); },
+          checked: appearance.greeting,
+          onChange: value => changeAppearance('greeting', value),
         });
         const thinkRow = createSwitchRow(i18n.settings.showThinking, {
           checked: appearance.thinking,
-          onChange(v) { appearance.thinking = v; syncAppearance(); },
+          onChange: value => changeAppearance('thinking', value),
         });
         const toolOpt = createSegmented({
           value: appearance.tools,
@@ -320,10 +336,7 @@ export function createSettings({
             { value: 'expanded', label: i18n.settings.expanded },
             { value: 'collapsed', label: i18n.settings.collapsed },
           ],
-          onChange(v) {
-            appearance.tools = v;
-            for (const panel of chatBody.querySelectorAll('details:not([data-thinking])')) panel.open = v === 'expanded';
-          },
+          onChange: value => changeAppearance('tools', value),
         });
         s.append(
           createSettingRow(i18n.settings.theme, settingsThemeOpt.root),

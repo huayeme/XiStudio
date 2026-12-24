@@ -1,4 +1,7 @@
 export const fixture = {
+  preferences: "save profile and appearance independently across sessions and restarts",
+  avatars: "store, replace and remove a private WebP avatar",
+  invalidPreferences: "preserve invalid settings and reject linked profile storage",
   logout: 'revoke only the current session and reject its old cookie after restart',
   access: 'protect the site and business routes through setup, login, restart and expiry',
   install: 'expire and rotate one-time codes, throttle failures and serialize setup',

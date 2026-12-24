@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { projectRoot } from '../project.js';
 import { loadConfig } from './config.js';
+import { openPreferences } from './preferences.js';
 import { openDatabase } from './database.js';
 import { createAccess } from './access.js';
 import { body, json } from './http.js';
@@ -75,6 +76,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     }
     if (await access.handle(req, res, pathname)) return;
     if (req.method === 'GET' && !pathname.startsWith('/api/')) return serveFile(pathname, res);
+    if (pathname === '/api/settings' || pathname === '/api/avatar') return preferences(req, res, pathname);
     if (req.method === 'GET' && pathname === '/api/models') {
       return json(res, 200, await getCatalog(workspace));
     }
@@ -146,6 +148,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       else json(res, statusCodes[code] || 500, { code });
     });
   });
+  const preferences = await openPreferences(dataDir);
   const database = await openDatabase(dataDir);
   let access;
   try {

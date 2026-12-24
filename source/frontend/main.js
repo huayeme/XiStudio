@@ -36,9 +36,11 @@ async function start() {
   const state = await readSession();
   if (!state.authenticated) return showAccess(app, state.setupRequired);
   if (location.pathname === '/interface/login') return location.replace('./');
+  const { loadPreferences } = await import('./preferences.js');
+  const preferences = await loadPreferences();
   const layout = phone ? await import('./mobile/mobile.js') : await import('./desktop/desktop.js');
   const { mountApp } = await import('./app.js');
-  mountApp(app, layout, compact);
+  mountApp(app, layout, compact, preferences);
 }
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 start().catch(() => showRetry(app));

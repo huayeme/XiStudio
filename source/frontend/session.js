@@ -23,8 +23,8 @@ export async function readSession() {
 }
 
 export async function request(path, data, signal) {
-  const response = await fetch('../api/' + path, data && {
-    method: 'POST', signal,
+  const response = await fetch('../api/' + path, data === undefined ? { signal } : {
+    method: 'POST', signal, keepalive: path === 'settings',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
     body: JSON.stringify(data),
   });
