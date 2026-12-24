@@ -1,4 +1,9 @@
 export const fixture = {
+  database: 'persist module tables in a single database and enforce foreign keys',
+  databaseIntegrity: 'reject empty, corrupt and unrelated databases without changing them',
+  databasePath: 'reject invalid storage paths and linked database files',
+  databaseStartup: 'abort startup on database failure and release the deployment lock',
+  databaseClose: 'release the shared database connection when the server closes',
   localRuntime: 'keep credentials, settings, skills and conversations local without masking provider keys',
   agentLinks: 'reject links to external agent directories and credentials',
   globalMarker: 'outside-profile-marker',

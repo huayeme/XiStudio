@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
@@ -99,4 +100,30 @@ test(fixture.configServer, async t => {
   const response = await fetch(base, { headers: { Origin: base } });
   assert.equal(response.status, 200);
   assert.equal((await fetch(base, { headers: { Origin: 'https://other.invalid' } })).status, 403);
+});
+
+test(fixture.databaseStartup, async t => {
+  const { root, file } = await project(t);
+  const { startSite } = await import('./server.js');
+  const directory = join(root, 'storage', 'database');
+  const path = join(directory, 'xistudio.db');
+  await mkdir(directory, { recursive: true });
+  await writeFile(file, JSON.stringify({ ...defaults, dataDir: './storage' }));
+  await writeFile(path, '');
+  const message = i18n.database.failed(path, i18n.database.damaged);
+  await assert.rejects(startSite(root), { message });
+  await assert.rejects(startSite(root), { message });
+  assert.equal((await stat(path)).size, 0);
+});
+
+test(fixture.databaseClose, async t => {
+  const { root } = await project(t);
+  const { createSite } = await import('./server.js');
+  const config = await loadConfig(root);
+  const close = t.mock.method(DatabaseSync.prototype, 'close');
+  const server = await createSite(config);
+  await new Promise(resolve => server.listen(0, config.host, resolve));
+  await new Promise(resolve => server.close(resolve));
+  assert.equal(close.mock.callCount(), 1);
+  assert.equal(close.mock.calls[0].this.isOpen, false);
 });

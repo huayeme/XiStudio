@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { projectRoot } from '../project.js';
 import { loadConfig } from './config.js';
+import { openDatabase } from './database.js';
 import { acquireInstance } from './instance.js';
 
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
@@ -54,8 +55,8 @@ function allowedRequest(req) {
   return validHost && (!origin || origin === `http://${host}`) && req.headers['sec-fetch-site'] !== 'cross-site';
 }
 
-export async function createSite(directory) {
-  const workspace = await realpath(directory);
+export async function createSite({ defaultWorkspace, dataDir }) {
+  const workspace = await realpath(defaultWorkspace);
   if (!(await stat(workspace)).isDirectory()) throw new Error(i18n.server.invalidDirectory);
   const { ChatError, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } = await import('../adapter/index.js');
   const { createLogins } = await import('./login.js');
@@ -147,7 +148,9 @@ export async function createSite(directory) {
       else json(res, statusCodes[code] || 500, { code });
     });
   });
-  server.on('close', () => {
+  const database = await openDatabase(dataDir);
+  server.once('close', () => {
+    database.close();
     for (const [chat, timer] of idle) {
       clearTimeout(timer);
       if (!chat.busy) chat.close().catch(() => console.error(i18n.server.releaseFailed));
@@ -157,8 +160,9 @@ export async function createSite(directory) {
   return server;
 }
 
-async function listen({ host, port, defaultWorkspace }) {
-  const server = await createSite(defaultWorkspace);
+async function listen(config) {
+  const { host, port } = config;
+  const server = await createSite(config);
   try {
     await new Promise((resolve, reject) => {
       server.once('error', reject);
@@ -168,7 +172,7 @@ async function listen({ host, port, defaultWorkspace }) {
       });
     });
   } catch (error) {
-    server.close();
+    await new Promise(resolve => server.close(resolve));
     const address = authority(host, port);
     throw new Error(error.code === 'EADDRINUSE' ? i18n.server.occupied(address) : i18n.server.bind(address, error.code));
   }

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { setupModel } from '../../tests/model.js';
 
 test(fixture.login, {timeout: 30000}, async t => {
-  const { cwd } = await setupModel(t);
+  const { root, cwd } = await setupModel(t);
   const { createSite } = await import('./server.js');
-  const site = await createSite(cwd);
+  const site = await createSite({ defaultWorkspace: cwd, dataDir: root });
   await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
   t.after(() => { site.close(); site.closeAllConnections(); });
   const base = `http://127.0.0.1:${site.address().port}/api/`;

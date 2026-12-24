@@ -51,6 +51,12 @@ export default {
     path: name => `config.json 的 ${name} 必须是有效的非空目录路径`,
     directory: (path, code) => `目录不可用：${path}（${code}）`,
   },
+  database: {
+    invalidPath: '数据库目录或文件类型不正确，不允许使用链接',
+    damaged: '数据库文件为空、损坏或格式无效',
+    foreign: '数据库不属于 XiStudio',
+    failed: (path, reason) => `无法初始化数据库 ${path}：${reason}`,
+  },
   server: {
     alreadyRunning: root => `该目录已有 XiStudio 实例正在运行：${root}`,
     lockFailed: (path, code) => `无法获取实例锁：${path}（${code}）`,
