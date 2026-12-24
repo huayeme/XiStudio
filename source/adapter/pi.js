@@ -1,5 +1,13 @@
 import { i18n } from '../interface/i18n/index.js';
-import { createAgentSession, SessionManager, ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent';
+import { join } from 'node:path';
+import { agentRuntime } from './runtime.js';
+
+const { sdk, agentDir } = await agentRuntime();
+const { createAgentSession, SessionManager, ModelRuntime, SettingsManager } = sdk;
+
+function settingsFor(cwd) {
+  return SettingsManager.create(cwd, agentDir, { projectTrusted: false });
+}
 
 async function records(cwd) {
   return (await SessionManager.list(cwd)).filter(row => row.cwd === cwd);
@@ -35,7 +43,7 @@ function messages(manager) {
 }
 
 async function connect(cwd, manager) {
-  const { session } = await createAgentSession({ cwd, sessionManager: manager });
+  const { session } = await createAgentSession({ cwd, agentDir, sessionManager: manager, settingsManager: settingsFor(cwd) });
   let run = null;
   return {
     id: session.sessionId,
@@ -91,7 +99,11 @@ function ref(model) {
 }
 
 async function withRuntime(action, builtin = false) {
-  const runtime = await ModelRuntime.create(builtin ? { modelsPath: null, refreshOnCreate: false } : {});
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, 'auth.json'),
+    modelsPath: builtin ? null : join(agentDir, 'models.json'),
+    refreshOnCreate: !builtin,
+  });
   try { return await action(runtime); }
   finally { await runtime.dispose(); }
 }
@@ -115,7 +127,7 @@ export function catalog(cwd) {
       return { id: p.id, name: p.name || p.id, supports, connected, authMode,
         removable: stored.has(p.id), models };
     });
-    const settings = cwd && SettingsManager.create(cwd);
+    const settings = cwd && settingsFor(cwd);
     const provider = settings?.getDefaultProvider();
     const id = settings?.getDefaultModel();
     const defaultModel = provider && id ? ref(runtime.getModel(provider, id)) : null;
@@ -173,7 +185,7 @@ export function logout(provider, keyOnly = false) {
 export function setDefault(cwd, model) {
   return withRuntime(async runtime => {
     if (!runtime.getAvailableSnapshot().some(m => m.provider === model.provider && m.id === model.id)) return false;
-    const settings = SettingsManager.create(cwd);
+    const settings = settingsFor(cwd);
     settings.setDefaultModelAndProvider(model.provider, model.id);
     await settings.flush();
     if (settings.drainErrors().length) throw new Error(i18n.errors.settingsFailed);

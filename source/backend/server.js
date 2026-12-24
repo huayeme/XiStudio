@@ -2,10 +2,9 @@ import { i18n } from '../interface/i18n/index.js';
 import { createServer } from 'node:http';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { loadConfig, projectRoot } from './config.js';
+import { projectRoot } from '../project.js';
+import { loadConfig } from './config.js';
 import { acquireInstance } from './instance.js';
-import { ChatError, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } from '../adapter/index.js';
-import { createLogins } from './login.js';
 
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
 const statusCodes = { INVALID_INPUT: 400, NOT_FOUND: 404, BUSY: 409, CLOSED: 409, SEND_FAILED: 502 };
@@ -58,6 +57,8 @@ function allowedRequest(req) {
 export async function createSite(directory) {
   const workspace = await realpath(directory);
   if (!(await stat(workspace)).isDirectory()) throw new Error(i18n.server.invalidDirectory);
+  const { ChatError, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } = await import('../adapter/index.js');
+  const { createLogins } = await import('./login.js');
   const logins = createLogins();
   const running = new Map();
   const idle = new Map();

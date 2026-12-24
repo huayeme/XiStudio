@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
@@ -6,9 +6,11 @@ import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fixture } from '../../tests/i18n/index.js';
-import { project } from '../../tests/project.js';
+import { isolateAgent, project } from '../../tests/project.js';
 import { i18n } from '../interface/i18n/index.js';
 import { startSite } from './server.js';
+
+before(isolateAgent);
 
 async function configure(file) {
   const host = '127.0.0.1';

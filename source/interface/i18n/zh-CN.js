@@ -33,6 +33,11 @@ export default {
     positiveInteger: '请输入正整数',
     nonNegativeNumber: '请输入非负数字',
   },
+  agent: {
+    invalidPath: path => `PiAgent 路径必须是项目内的独立目录或文件：${path}`,
+    packageMissing: '必须使用当前项目安装的 PiAgent',
+    isolation: 'PiAgent 目录与当前项目不一致，已停止启动',
+  },
   config: {
     read: (path, code) => `无法读取配置文件 ${path}（${code}）`,
     create: (path, code) => `无法创建配置文件 ${path}（${code}）`,

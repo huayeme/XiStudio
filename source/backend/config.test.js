@@ -1,12 +1,14 @@
-import test from 'node:test';
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { project } from '../../tests/project.js';
+import { isolateAgent, project } from '../../tests/project.js';
 import { fixture } from '../../tests/i18n/index.js';
 import { i18n } from '../interface/i18n/index.js';
 import { loadConfig } from './config.js';
+
+before(isolateAgent);
 
 const defaults = { host: '127.0.0.1', port: 5600, dataDir: './data', defaultWorkspace: './data/workspace' };
 

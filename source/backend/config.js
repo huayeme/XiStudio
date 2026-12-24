@@ -1,10 +1,9 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { projectRoot } from '../project.js';
 import { i18n } from '../interface/i18n/index.js';
 
-export const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 const defaults = {
   host: '127.0.0.1',
   port: 5600,

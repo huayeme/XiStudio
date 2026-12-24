@@ -1,4 +1,7 @@
 export const fixture = {
+  localRuntime: 'keep credentials, settings, skills and conversations local without masking provider keys',
+  agentLinks: 'reject links to external agent directories and credentials',
+  globalMarker: 'outside-profile-marker',
   instanceRace: 'allow only one concurrent startup per deployment and release on close',
   instanceIsolation: 'independent deployments can hold locks at the same time',
   instanceCrash: 'block a second process on a different port and recover after forced termination',
