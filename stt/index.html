@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STT · 语音转文字</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f5;color:#172724;font:16px/1.6 system-ui,sans-serif}main{margin:9vh auto;width:min(92%,670px)}small{color:#18725c;letter-spacing:.06em}h1{font-size:28px;margin:6px 0 22px}section{background:white;border:1px solid #dfe6e3;border-radius:18px;padding:clamp(16px,4vw,28px)}div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{border:0;cursor:pointer;font:inherit;border-radius:10px;padding:10px 16px;background:#edf2f0;color:inherit}#record{background:#116a56;color:white}#record.active{background:#b43441}button:disabled{opacity:.5;cursor:default}textarea{display:block;resize:vertical;width:100%;min-height:235px;padding:15px;font:inherit;border:1px solid #d7e1dd;border-radius:10px;margin:16px 0}p,output{font-size:14px;color:#586961}output{flex:1}button:focus-visible,textarea:focus{outline:2px solid #19a783}
+</style>
+<main>
+<small>STT LAB　/　gpt-transcribe</small>
+<h1>语音转文字</h1>
+<section>
+<div><button id="record">开始录音</button><button id="choose">选择音频</button></div>
+<input type="file" hidden accept=".webm,.mp4,.mp3,.m4a,.flac,.mpeg,.mpga,.wav,.ogg">
+<textarea aria-label="转写结果" placeholder="转写结果会追加到这里，可直接编辑。"></textarea>
+<div><output>准备就绪</output><button id="copy">复制</button></div>
+</section>
+<p>停止录音或选择文件后，音频将发往 OpenAI 转写，按 API 用量计费。本地不保存录音。单次录音最长 2 分钟，文件上限 25 MB。</p>
+</main>
+<script type="module">
+const [record,choose,copy] = document.querySelectorAll('button');
+const file = document.querySelector('input'), text = document.querySelector('textarea'), status = document.querySelector('output');
+let recorder, timer;
+function reset(message) {
+  clearInterval(timer);
+  recorder?.stream.getTracks().forEach(track => track.stop());
+  recorder = null;
+  record.className = '';
+  record.textContent = '开始录音';
+  record.disabled = choose.disabled = false;
+  status.value = message;
+}
+async function upload(blob, ext) {
+  if (!blob.size || blob.size > 25000000) return reset('音频为空或超过 25 MB');
+  record.disabled = choose.disabled = true;
+  status.value = '正在转写…';
+  const start = performance.now();
+  try {
+    const response = await fetch('/transcribe', { method: 'POST', headers: { 'X-Audio-Format': ext }, body: blob });
+    const result = await response.json();
+    if (!response.ok) return reset(result.error || '转写失败');
+    if (!result.text.trim()) return reset('没有识别到语音');
+    text.value += (text.value ? '\n' : '') + result.text;
+    text.scrollTop = text.scrollHeight;
+    reset(`转写完成 · ${((performance.now()-start)/1000).toFixed(1)} 秒`);
+  } catch { reset('无法连接本地服务'); }
+}
+choose.onclick = () => file.click();
+file.onchange = () => {
+  const audio = file.files[0];
+  file.value = '';
+  if (audio) upload(audio, audio.name.split('.').pop().toLowerCase());
+};
+record.onclick = async () => {
+  if (recorder) {
+    record.disabled = true;
+    if (recorder.state === 'recording') recorder.stop();
+    return;
+  }
+  record.disabled = choose.disabled = true;
+  status.value = '等待麦克风授权…';
+  let stream;
+  try {
+    const mimeType = ['audio/webm','audio/mp4','audio/ogg'].find(type => MediaRecorder.isTypeSupported(type));
+    if (!mimeType) return reset('浏览器不支持录音，请选择文件');
+    stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const chunks = [];
+    recorder = new MediaRecorder(stream, { mimeType });
+    recorder.ondataavailable = event => chunks.push(event.data);
+    recorder.onerror = () => { recorder.onstop = null; reset('录音失败'); };
+    recorder.onstop = () => {
+      clearInterval(timer);
+      stream.getTracks().forEach(track => track.stop());
+      record.className = '';
+      record.textContent = '开始录音';
+      upload(new Blob(chunks, {type:mimeType}), mimeType.split('/')[1]);
+    };
+    recorder.start();
+    record.disabled = false;
+    record.className = 'active';
+    record.textContent = '停止并转写';
+    status.value = '正在录音…';
+    const start = performance.now();
+    timer = setInterval(() => {
+      const seconds = Math.floor((performance.now()-start)/1000);
+      status.value = `录音中 · ${seconds} 秒`;
+      if (seconds >= 120) record.click();
+    }, 250);
+  } catch { stream?.getTracks().forEach(track => track.stop()); reset('无法录音，请检查浏览器和麦克风权限'); }
+};
+copy.onclick = async () => {
+  if (!text.value) return;
+  try { await navigator.clipboard.writeText(text.value); copy.textContent='已复制'; setTimeout(()=>copy.textContent='复制',1200); }
+  catch { text.select(); }
+};
+</script>
+</html>
