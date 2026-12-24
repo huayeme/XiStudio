@@ -417,9 +417,6 @@ export function createSettings({
           keyInput.input.disabled = !canWrite;
           keyInput.input.oninput = () => { secret = keyInput.input.value.trim(); };
           sAuth.append(createSettingRow(keyLabel, keyInput.root, { fullWidth: true }));
-          sAuth.append(createSettingRow(i18n.providers.steps, createButton(i18n.login.continue, {
-            disabled: !canWrite, onClick: startLogin,
-          }), { description: i18n.providers.stepsHint }));
         } else if (authMode === 'oauth') {
           const connected = provider.authMode === 'oauth' && provider.removable;
           sAuth.append(createSettingRow(i18n.providers.oauthAccount, createButton(connected ? i18n.providers.relogin : i18n.providers.authorize, {
@@ -436,9 +433,8 @@ export function createSettings({
             }),
           })));
         }
-        if (!permitted || mismatch) {
-          sAuth.append(el('p', 't-caption', readOnly ? i18n.providers.readOnly : mismatch
-            ? i18n.providers.mismatch : i18n.providers.insecure));
+        if (readOnly || mismatch) {
+          sAuth.append(el('p', 't-caption', readOnly ? i18n.providers.readOnly : i18n.providers.mismatch));
         }
 
         const searchModels = createSearchInput({
