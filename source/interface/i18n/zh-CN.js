@@ -47,6 +47,8 @@ export default {
     directory: (path, code) => `目录不可用：${path}（${code}）`,
   },
   server: {
+    alreadyRunning: root => `该目录已有 XiStudio 实例正在运行：${root}`,
+    lockFailed: (path, code) => `无法获取实例锁：${path}（${code}）`,
     invalidDirectory: '工作区必须是目录',
     releaseFailed: '会话释放失败',
     listening: address => `XiStudio http://${address}/`,

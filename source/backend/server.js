@@ -2,7 +2,8 @@ import { i18n } from '../interface/i18n/index.js';
 import { createServer } from 'node:http';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { loadConfig } from './config.js';
+import { loadConfig, projectRoot } from './config.js';
+import { acquireInstance } from './instance.js';
 import { ChatError, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } from '../adapter/index.js';
 import { createLogins } from './login.js';
 
@@ -155,8 +156,7 @@ export async function createSite(directory) {
   return server;
 }
 
-export async function startSite(projectRoot) {
-  const { host, port, defaultWorkspace } = await loadConfig(projectRoot);
+async function listen({ host, port, defaultWorkspace }) {
   const server = await createSite(defaultWorkspace);
   try {
     await new Promise((resolve, reject) => {
@@ -172,6 +172,18 @@ export async function startSite(projectRoot) {
     throw new Error(error.code === 'EADDRINUSE' ? i18n.server.occupied(address) : i18n.server.bind(address, error.code));
   }
   return server;
+}
+
+export async function startSite(root = projectRoot) {
+  const release = await acquireInstance(root);
+  try {
+    const server = await listen(await loadConfig(root));
+    server.once('close', release);
+    return server;
+  } catch (error) {
+    release();
+    throw error;
+  }
 }
 
 if (import.meta.main) {

@@ -1,22 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { project } from '../../tests/project.js';
 import { fixture } from '../../tests/i18n/index.js';
 import { i18n } from '../interface/i18n/index.js';
 import { loadConfig } from './config.js';
 
 const defaults = { host: '127.0.0.1', port: 5600, dataDir: './data', defaultWorkspace: './data/workspace' };
-
-async function project(t) {
-  const temp = fileURLToPath(new URL('../../temp/', import.meta.url));
-  await mkdir(temp, { recursive: true });
-  const root = await mkdtemp(join(temp, 'config-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  return { root, file: join(root, 'config.json') };
-}
 
 test(fixture.configDefaults, async t => {
   const { root, file } = await project(t);
@@ -78,7 +70,8 @@ test(fixture.configAbort, async t => {
   const { startSite } = await import('./server.js');
   await writeFile(file, '{}');
   await assert.rejects(startSite(root), { message: i18n.config.missing('host') });
-  assert.deepEqual(await readdir(root), ['config.json']);
+  assert.deepEqual((await readdir(root)).sort(), ['config.json', 'temp']);
+  await assert.rejects(startSite(root), { message: i18n.config.missing('host') });
 });
 
 test(fixture.configServer, async t => {

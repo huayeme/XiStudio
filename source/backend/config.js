@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i18n } from '../interface/i18n/index.js';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+export const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 const defaults = {
   host: '127.0.0.1',
   port: 5600,
@@ -69,11 +69,11 @@ async function directory(path, create) {
   throw new Error(text.directory(path, 'ENOTDIR'));
 }
 
-export async function loadConfig(projectRoot = root) {
-  const config = parse(await readConfig(join(projectRoot, 'config.json')));
-  const dataDir = resolve(projectRoot, config.dataDir);
-  const defaultWorkspace = resolve(projectRoot, config.defaultWorkspace);
-  await directory(defaultWorkspace, defaultWorkspace === resolve(projectRoot, defaults.defaultWorkspace));
+export async function loadConfig(root = projectRoot) {
+  const config = parse(await readConfig(join(root, 'config.json')));
+  const dataDir = resolve(root, config.dataDir);
+  const defaultWorkspace = resolve(root, config.defaultWorkspace);
+  await directory(defaultWorkspace, defaultWorkspace === resolve(root, defaults.defaultWorkspace));
   await directory(dataDir, true);
   return Object.freeze({ host: config.host, port: config.port, dataDir, defaultWorkspace });
 }

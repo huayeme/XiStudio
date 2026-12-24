@@ -1,4 +1,8 @@
 export const fixture = {
+  instanceRace: 'allow only one concurrent startup per deployment and release on close',
+  instanceIsolation: 'independent deployments can hold locks at the same time',
+  instanceCrash: 'block a second process on a different port and recover after forced termination',
+  instanceError: 'fail closed when the lock directory is unavailable',
   configDefaults: 'create defaults in the project root without overwriting configuration',
   configInvalid: 'reject malformed, missing, duplicate and invalid fields without creating directories',
   configPaths: 'resolve paths against the project and require existing custom workspaces',
