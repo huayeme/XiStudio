@@ -1,4 +1,8 @@
+import { i18n } from '../interface/i18n/index.js';
+
 const root = document.documentElement;
+root.lang = i18n.app.locale;
+document.title = i18n.app.name;
 const ua = navigator.userAgent;
 const desktopSafari = navigator.maxTouchPoints > 1 && /Macintosh/.test(ua);
 if (desktopSafari) document.querySelector('meta[name=viewport]').content = 'width=980';

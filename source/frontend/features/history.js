@@ -1,3 +1,4 @@
+import { i18n } from '../../interface/i18n/index.js';
 import {
   closeMenu, createActionBar, createButton, createCheckbox, createEmptyState,
   createSearchInput, el,
@@ -7,43 +8,43 @@ export function openHistory(modal, { title, workspace, createRow, onOpen, onRest
   const trigger = document.activeElement;
   const list = el('div', 'xs-side-list xs-history-list');
   let selecting = false;
-  const modeButton = createButton('选择', { onClick: () => setSelecting(!selecting) });
+  const modeButton = createButton(i18n.history.select, { onClick: () => setSelecting(!selecting) });
   let rows = [];
   let visibleRows = [];
   let empty;
   const search = createSearchInput({
-    placeholder: '搜索对话标题',
+    placeholder: i18n.history.search,
     onChange() {
       filterRows();
       list.scrollTop = 0;
     },
   });
-  search.input.ariaLabel = '搜索已归档对话标题';
+  search.input.ariaLabel = i18n.history.searchArchived;
 
   const selection = el('div', 'ui-row-control');
   const selectAll = el('label', 'ui-row-control');
   const all = createCheckbox({
-    label: '全选当前列表',
+    label: i18n.history.selectList,
     onChange(checked) {
       for (const row of visibleRows) row.check.checked = checked;
       syncSelection();
     },
   });
-  selectAll.append(all, el('span', '', '全选'));
+  selectAll.append(all, el('span', '', i18n.history.selectAll));
   const countLabel = el('span', 't-caption');
   countLabel.setAttribute('aria-live', 'polite');
   selection.append(modeButton, selectAll, countLabel);
 
-  const exportButton = createButton('导出', { onClick: () => onExport(exportButton, selected()) });
+  const exportButton = createButton(i18n.history.export, { onClick: () => onExport(exportButton, selected()) });
   exportButton.setAttribute('aria-haspopup', 'listbox');
   exportButton.setAttribute('aria-expanded', 'false');
-  const restoreButton = createButton('取消归档', {
+  const restoreButton = createButton(i18n.history.unarchive, {
     onClick() {
       onRestore(selected());
       setSelecting(false);
     },
   });
-  const deleteButton = createButton('删除', {
+  const deleteButton = createButton(i18n.chat.delete, {
     variant: 'destructive',
     onClick: () => onDelete(selected(), () => setSelecting(false)),
   });
@@ -76,7 +77,7 @@ export function openHistory(modal, { title, workspace, createRow, onOpen, onRest
     all.disabled = !visibleRows.length;
     all.checked = visibleCount > 0 && visibleCount === visibleRows.length;
     all.indeterminate = visibleCount > 0 && visibleCount < visibleRows.length;
-    countLabel.textContent = hiddenCount ? `已选 ${count}（隐藏 ${hiddenCount}）` : `已选 ${count} 项`;
+    countLabel.textContent = hiddenCount ? i18n.history.selectedHidden(count, hiddenCount) : i18n.history.selected(count);
     for (const button of commands) button.disabled = !count;
   }
 
@@ -96,7 +97,7 @@ export function openHistory(modal, { title, workspace, createRow, onOpen, onRest
     const archived = workspace.sessions.filter(item => item.archived);
     if (!archived.length) selecting = false;
     actions.hidden = !archived.length;
-    modeButton.querySelector('.ui-btn-label').textContent = selecting ? '取消选择' : '选择';
+    modeButton.querySelector('.ui-btn-label').textContent = selecting ? i18n.history.deselect : i18n.history.select;
     selectAll.hidden = countLabel.hidden = !selecting;
     for (const button of commands) button.hidden = !selecting;
     list.replaceChildren();
@@ -112,12 +113,12 @@ export function openHistory(modal, { title, workspace, createRow, onOpen, onRest
         };
         return { root, item, sync };
       }
-      const check = createCheckbox({ label: '选择 ' + item.title, onChange: syncSelection });
+      const check = createCheckbox({ label: i18n.history.selectTitle(item.title), onChange: syncSelection });
       check.checked = checked.has(item);
       root.prepend(check);
       return { root, item, check };
     });
-    empty = createEmptyState({ title: rows.length ? '没有找到匹配结果' : '暂无已归档对话' });
+    empty = createEmptyState({ title: rows.length ? i18n.history.noResults : i18n.history.empty });
     list.append(empty);
     filterRows();
     list.scrollTop = scroll;

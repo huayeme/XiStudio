@@ -1,3 +1,4 @@
+import { i18n } from '../interface/i18n/index.js';
 import { createServer } from 'node:http';
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
@@ -41,7 +42,7 @@ async function body(req) {
 
 export async function createSite(directory, origin) {
   const workspace = await realpath(directory);
-  if (!(await stat(workspace)).isDirectory()) throw new Error('工作区必须是目录');
+  if (!(await stat(workspace)).isDirectory()) throw new Error(i18n.server.invalidDirectory);
   const publicHost = origin && new URL(origin).host;
   const logins = createLogins();
   const running = new Map();
@@ -51,7 +52,7 @@ export async function createSite(directory, origin) {
     if (chat.busy) return idle.delete(chat);
     idle.set(chat, setTimeout(() => {
       idle.delete(chat);
-      if (!chat.busy) chat.close().catch(() => console.error('会话释放失败'));
+      if (!chat.busy) chat.close().catch(() => console.error(i18n.server.releaseFailed));
     }, 300_000).unref());
   }
 
@@ -137,7 +138,7 @@ export async function createSite(directory, origin) {
   server.on('close', () => {
     for (const [chat, timer] of idle) {
       clearTimeout(timer);
-      if (!chat.busy) chat.close().catch(() => console.error('会话释放失败'));
+      if (!chat.busy) chat.close().catch(() => console.error(i18n.server.releaseFailed));
     }
     idle.clear();
   });
@@ -150,6 +151,6 @@ if (import.meta.main) {
   if (!configured) await mkdir(directory, { recursive: true });
   const server = await createSite(directory, process.env.XISTUDIO_ORIGIN);
   server.listen(Number(process.env.PORT || 5600), '127.0.0.1', () => {
-    console.log(`XiStudio http://127.0.0.1:${server.address().port}/ · ${directory}`);
+    console.log(i18n.server.listening(server.address().port, directory));
   });
 }

@@ -1,3 +1,4 @@
+import { i18n } from '../i18n/index.js';
 import { ICONS } from '../icons/index.js';
 
 export function el(tag, className = '', text) {
@@ -175,13 +176,13 @@ export function createReadOnlyText({ label = '', text = '' } = {}) {
 }
 
 function attachmentSize(bytes) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const units = i18n.ui.units;
   let unit = 0;
   while (bytes >= 1024 && unit < units.length - 1) {
     bytes /= 1024;
     unit++;
   }
-  return `${Number(bytes.toFixed(1))} ${units[unit]}`;
+  return i18n.ui.fileSize(Number(bytes.toFixed(1)), units[unit]);
 }
 
 function openAttachment(file) {
@@ -190,7 +191,7 @@ function openAttachment(file) {
   const image = el('img');
   image.alt = file.name;
   image.src = URL.createObjectURL(file);
-  const close = createIconButton('close', { label: '关闭图片', onClick: () => dialog.close() });
+  const close = createIconButton('close', { label: i18n.ui.closeImage, onClick: () => dialog.close() });
   dialog.append(image, close);
   dialog.onkeydown = event => event.stopPropagation();
   dialog.onclick = event => {
@@ -207,7 +208,7 @@ function openAttachment(file) {
 export function createAttachmentBar({ files = [], above = false } = {}) {
   const root = el('div', 'ui-attachments');
   root.setAttribute('role', 'group');
-  root.ariaLabel = '附件';
+  root.ariaLabel = i18n.ui.attachment;
   const picker = el('input');
   picker.type = 'file';
   picker.multiple = true;
@@ -216,13 +217,13 @@ export function createAttachmentBar({ files = [], above = false } = {}) {
     picker.value = '';
   };
   const addButton = createIconButton('plus', {
-    label: '添加附件',
+    label: i18n.ui.addAttachment,
     onClick: () => openPopoverMenu({
       trigger: addButton,
       above,
       groups: [{ items: [
-        { value: 'image', label: '图片', icon: 'image' },
-        { value: 'file', label: '文件', icon: 'file' },
+        { value: 'image', label: i18n.settings.image, icon: 'image' },
+        { value: 'file', label: i18n.ui.file, icon: 'file' },
       ] }],
       onSelect({ value }) {
         picker.accept = value === 'image' ? 'image/*' : '';
@@ -247,7 +248,7 @@ export function createAttachmentBar({ files = [], above = false } = {}) {
       if (file.type?.startsWith('image/')) {
         const thumb = el('button', 'ui-attachment-thumb');
         thumb.type = 'button';
-        thumb.title = thumb.ariaLabel = `放大 ${file.name}`;
+        thumb.title = thumb.ariaLabel = i18n.ui.zoom(file.name);
         thumb.onclick = () => openAttachment(file);
         const image = el('img');
         image.alt = '';
@@ -260,7 +261,7 @@ export function createAttachmentBar({ files = [], above = false } = {}) {
         image.src = URL.createObjectURL(file);
       }
       item.append(createIconButton('close', {
-        label: `移除 ${file.name}`,
+        label: i18n.ui.remove(file.name),
         onClick() {
           const next = item.nextElementSibling || item.previousElementSibling;
           item.remove();
@@ -294,13 +295,13 @@ export function createPasswordInput({ placeholder = '', value = '' } = {}) {
   input.value = value;
   let visible = false;
   const toggle = createIconButton('eye', {
-    label: '显示密码',
+    label: i18n.ui.showPassword,
     size: 'sm',
     onClick() {
       visible = !visible;
       input.type = visible ? 'text' : 'password';
       toggle.replaceChildren(iconEl(visible ? 'eyeOff' : 'eye'));
-      toggle.title = toggle.ariaLabel = visible ? '隐藏密码' : '显示密码';
+      toggle.title = toggle.ariaLabel = visible ? i18n.ui.hidePassword : i18n.ui.showPassword;
     },
   });
   toggle.classList.add('ui-input-action');
@@ -308,14 +309,14 @@ export function createPasswordInput({ placeholder = '', value = '' } = {}) {
   return { root: wrap, input };
 }
 
-export function createSearchInput({ placeholder = '搜索', onChange } = {}) {
+export function createSearchInput({ placeholder = i18n.settings.search, onChange } = {}) {
   const wrap = el('div', 'ui-search');
   const icon = iconEl('search', 'ui-search-icon');
   const input = el('input', 'ui-input');
   input.type = 'search';
   input.placeholder = placeholder;
   const clear = createIconButton('close', {
-    label: '清空',
+    label: i18n.ui.clear,
     size: 'sm',
     onClick() {
       input.value = '';
@@ -376,7 +377,7 @@ document.addEventListener('scroll', event => {
 
 const MENU_MAX_WIDTH_RATIO = 1.6;
 
-export function openPopoverMenu({ trigger, groups, value, searchable = false, searchPlaceholder = '搜索…', above = false, onSelect }) {
+export function openPopoverMenu({ trigger, groups, value, searchable = false, searchPlaceholder = i18n.ui.search, above = false, onSelect }) {
   if (activeMenu?.trigger === trigger) { closeMenu(); return; }
   closeMenu();
   const menu = el('div', 'ui-menu');
@@ -470,7 +471,7 @@ export function openPopoverMenu({ trigger, groups, value, searchable = false, se
         const label = el('span', 'ui-menu-label', item.label);
         btn.append(label);
         if (item.meta) btn.append(el('span', 'ui-menu-meta t-caption', item.meta));
-        btn.title = item.meta ? `${item.label} · ${item.meta}` : item.label;
+        btn.title = item.meta ? i18n.ui.withMeta(item.label, item.meta) : item.label;
         const idx = optionBtns.length;
         btn.onmouseenter = () => setActive(idx);
         btn.onclick = () => {
@@ -482,7 +483,7 @@ export function openPopoverMenu({ trigger, groups, value, searchable = false, se
         listEl.append(btn);
       }
     }
-    if (!optionBtns.length) listEl.append(el('div', 'ui-menu-group t-caption', '无匹配结果'));
+    if (!optionBtns.length) listEl.append(el('div', 'ui-menu-group t-caption', i18n.ui.noMatches));
   }
 
   if (searchable) {
@@ -674,7 +675,7 @@ export function createSwitchRow(label, switchOpts = {}) {
   return { root: row, input: sw.input };
 }
 
-function buildSplitPane({ categories, active, searchable = false, searchPlaceholder = '搜索', renderContent, onNavigate }) {
+function buildSplitPane({ categories, active, searchable = false, searchPlaceholder = i18n.settings.search, renderContent, onNavigate }) {
   const drillDown = mobile && !!onNavigate;
   let activeId = drillDown ? null : active || categories[0]?.id;
   const body = el('div', 'ui-modal-body');
@@ -714,7 +715,7 @@ function buildSplitPane({ categories, active, searchable = false, searchPlacehol
       visibleCount++;
     }
     if (!visibleCount) {
-      nav.append(el('div', 'ui-menu-group t-caption', '无匹配设置'));
+      nav.append(el('div', 'ui-menu-group t-caption', i18n.ui.noSettings));
     }
   }
 
@@ -793,7 +794,7 @@ export function trapModalTab(event, modal) {
   }
 }
 
-export function createNavigationModal({ title, categories, active, searchable = true, searchPlaceholder = '搜索设置', renderContent, onClose, isDirty, confirmDiscard }) {
+export function createNavigationModal({ title, categories, active, searchable = true, searchPlaceholder = i18n.settings.searchSettings, renderContent, onClose, isDirty, confirmDiscard }) {
   const modal = el('div', 'ui-modal');
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
@@ -802,7 +803,7 @@ export function createNavigationModal({ title, categories, active, searchable = 
   const head = el('div', 'ui-topbar ui-modal-head');
   const headLeft = el('div', 'ui-modal-head-left');
   const backBtn = createIconButton('arrowLeft', {
-    label: '返回',
+    label: i18n.ui.back,
     onClick: () => { void goBack(); },
   });
   backBtn.hidden = !mobile;
@@ -819,7 +820,7 @@ export function createNavigationModal({ title, categories, active, searchable = 
     } else rootPane.refresh();
     onClose?.();
   }
-  const closeBtn = createIconButton('close', { label: `关闭${title}`, onClick: requestClose });
+  const closeBtn = createIconButton('close', { label: i18n.ui.closeTitle(title), onClick: requestClose });
   if (!mobile) headRight.append(closeBtn);
   head.append(headLeft, headRight);
 
@@ -858,7 +859,7 @@ export function createNavigationModal({ title, categories, active, searchable = 
     categories: subCategories = [],
     active: subActive,
     searchable: subSearchable = false,
-    searchPlaceholder: subSearchPlaceholder = '搜索',
+    searchPlaceholder: subSearchPlaceholder = i18n.settings.search,
     render,
     renderContent: subRenderContent,
     onBack,
@@ -971,7 +972,7 @@ export function createNavigationModal({ title, categories, active, searchable = 
   };
 }
 
-export function openConfirmDialog({ title, description = '', confirmLabel = '确认', cancelLabel = '取消', tone = 'danger', onConfirm, onCancel } = {}) {
+export function openConfirmDialog({ title, description = '', confirmLabel = i18n.ui.confirm, cancelLabel = i18n.chat.cancel, tone = 'danger', onConfirm, onCancel } = {}) {
   closeMenu({ restoreFocus: true });
   const previousFocus = document.activeElement;
   const backdrop = el('div', 'ui-backdrop');
@@ -1046,7 +1047,7 @@ export function createSearchHighlighter(query) {
   return (line, trimPrefix = false) => {
     const parts = line.textContent.split(match);
     if (parts.length === 1) return null;
-    if (trimPrefix && parts[0].length > 8) parts[0] = '…' + parts[0].slice(-8);
+    if (trimPrefix && parts[0].length > 8) parts[0] = i18n.chat.pending + parts[0].slice(-8);
     line.replaceChildren(...parts.map((text, i) => i % 2 ? el('mark', '', text) : text));
     return line.querySelector('mark');
   };
@@ -1055,8 +1056,8 @@ export function createSearchHighlighter(query) {
 let searchListId = 0;
 
 export function createGlobalSearchModal({
-  title = '全局搜索',
-  placeholder = '搜索对话、消息或设置…',
+  title = i18n.search.global,
+  placeholder = i18n.search.globalPlaceholder,
   initialQuery = '',
   search,
   onSelect,
@@ -1071,7 +1072,7 @@ export function createGlobalSearchModal({
   const footer = el('div', 'ui-search-footer t-caption');
   const count = el('span');
   const hints = el('span', 'ui-search-hints');
-  hints.append(el('kbd', '', '↑'), el('kbd', '', '↓'), '选择', el('kbd', '', 'Enter'), '打开');
+  hints.append(el('kbd', '', i18n.ui.up), el('kbd', '', i18n.ui.down), i18n.history.select, el('kbd', '', i18n.ui.enter), i18n.ui.open);
   footer.append(count, hints);
   footer.hidden = true;
   const resultsWrap = el('div', 'ui-search-results');
@@ -1125,7 +1126,7 @@ export function createGlobalSearchModal({
     fieldWrap.classList.add('has-results');
 
     if (!groups.length) {
-      resultsWrap.append(createEmptyState({ title: '没有找到匹配结果', subtitle: '试试更短的关键词，或检查拼写。' }));
+      resultsWrap.append(createEmptyState({ title: i18n.history.noResults, subtitle: i18n.ui.searchHint }));
       return;
     }
 
@@ -1158,7 +1159,7 @@ export function createGlobalSearchModal({
       resultsWrap.append(sec);
     }
 
-    count.textContent = `${title} · ${options.length} 条结果`;
+    count.textContent = i18n.ui.results(title, options.length);
     footer.hidden = mobile;
     if (!mobile) setActive(0, { scroll: false });
   }
@@ -1199,8 +1200,8 @@ export function createGlobalSearchModal({
 
   fieldWrap.append(searchField.root);
   if (mobile) {
-    const cancel = createButton('取消', { variant: 'ghost', onClick: onClose });
-    cancel.ariaLabel = `关闭${title}`;
+    const cancel = createButton(i18n.chat.cancel, { variant: 'ghost', onClick: onClose });
+    cancel.ariaLabel = i18n.ui.closeTitle(title);
     fieldWrap.append(cancel);
   }
   modal.append(fieldWrap, resultsWrap, footer);

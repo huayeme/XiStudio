@@ -1,3 +1,4 @@
+import { i18n } from '../interface/i18n/index.js';
 import * as chats from './chat.js';
 import { unavailable } from './unavailable.js';
 import {
@@ -27,7 +28,7 @@ export function mountApp(app, layout, compact) {
   const mobile = root.hasAttribute('data-mobile') ? layout : null;
   let activeSession = { mode: 'empty' };
   let sidebar;
-  const profileState = { displayName: '用户' };
+  const profileState = { displayName: i18n.chat.user };
   const appearance = { greet: true, thinking: true, tools: 'collapsed' };
   const model = {
     get selected() {
@@ -41,15 +42,15 @@ export function mountApp(app, layout, compact) {
   const side = el('aside', 'xs-side');
   const sideHead = el('div', 'ui-topbar xs-side-head');
   const collapseSideBtn = createIconButton('sidebar', {
-    label: '收起侧栏',
+    label: i18n.chat.collapseSidebar,
   });
   function confirmDiscardChanges() {
     return new Promise(resolve => {
       openConfirmDialog({
-        title: '放弃未保存的更改？',
-        description: '离开后当前页面尚未保存的修改将丢失。',
-        confirmLabel: '放弃更改',
-        cancelLabel: '继续编辑',
+        title: i18n.chat.discardTitle,
+        description: i18n.chat.discardWarning,
+        confirmLabel: i18n.chat.discard,
+        cancelLabel: i18n.chat.keepEditing,
         tone: 'danger',
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),
@@ -65,7 +66,7 @@ export function mountApp(app, layout, compact) {
   syncWorkspaceName();
   sideHead.append(workspaceName, collapseSideBtn);
 
-  const newBtn = createButton('新建对话', { icon: 'newChat', onClick: startBlankChat });
+  const newBtn = createButton(i18n.chat.create, { icon: 'newChat', onClick: startBlankChat });
   newBtn.classList.add('xs-side-new');
   function startBlankChat() {
     selectSession(null);
@@ -89,7 +90,7 @@ export function mountApp(app, layout, compact) {
       syncWorkspaceName();
       selectionKey = 'xs:chat:' + workspace;
       for (const row of rows) sessions.push({
-        ...row, mode: 'chat', title: row.title || '新对话',
+        ...row, mode: 'chat', title: row.title || i18n.chat.newTitle,
         time: new Date(row.updatedAt).toLocaleDateString(), generation: row.busy ? 'running' : null,
       });
       renderSessions();
@@ -137,7 +138,7 @@ export function mountApp(app, layout, compact) {
     item.turns ??= [];
     item.turns.push(turn);
     item.title ||= text.slice(0, 64);
-    Object.assign(item, { mode: 'chat', generation: 'running', time: '刚刚', sending: true,
+    Object.assign(item, { mode: 'chat', generation: 'running', time: i18n.chat.justNow, sending: true,
       accepted: false, stopRequested: false, messageDraft: '', quoteDraft: '' });
     const index = sessions.indexOf(item);
     if (index >= 0) sessions.splice(index, 1);
@@ -163,7 +164,7 @@ export function mountApp(app, layout, compact) {
       item.turns = chats.toTurns(result.messages);
       item.generation = result.status;
       item.unread = item !== activeSession;
-      if (result.status === 'truncated') showToast('回复已达到长度限制');
+      if (result.status === 'truncated') showToast(i18n.chat.lengthLimit);
     } catch (error) {
       item.generation = 'error';
       item.turns.pop();
@@ -184,9 +185,9 @@ export function mountApp(app, layout, compact) {
   }
 
   function sessionMeta(item) {
-    if (item.compaction) return '压缩中';
-    if (item.generation === 'running') return '生成中';
-    if (item.generation === 'stopped') return '已停止';
+    if (item.compaction) return i18n.chat.compacting;
+    if (item.generation === 'running') return i18n.chat.generating;
+    if (item.generation === 'stopped') return i18n.chat.stopped;
     return item.time;
   }
 
@@ -213,15 +214,14 @@ export function mountApp(app, layout, compact) {
       sideList.append(el('div', 'xs-side-group ui-section-head t-group', label));
       items.forEach(appendSession);
     }
-    if (favorites.length) group('收藏', favorites);
-    if (recent.length || !favorites.length) group('最近', recent);
+    if (favorites.length) group(i18n.chat.favorite, favorites);
+    if (recent.length || !favorites.length) group(i18n.chat.recent, recent);
   }
 
-  const branchSuffix = / · 分支\d+$/;
 
   function setSessionTitle(node, text) {
     node.title = text;
-    const base = text.replace(branchSuffix, '');
+    const base = text.replace(i18n.chat.branchSuffix, '');
     if (base === text) {
       node.textContent = text;
       return;
@@ -233,7 +233,7 @@ export function mountApp(app, layout, compact) {
 
   function renameSession(item, title) {
     const input = el('input', 'xs-sess-title t-body');
-    input.ariaLabel = '对话名称';
+    input.ariaLabel = i18n.chat.title;
     input.value = item.title;
     input.onclick = event => event.stopPropagation();
     input.onkeydown = event => {
@@ -256,9 +256,9 @@ export function mountApp(app, layout, compact) {
   }
 
   function renderPrivacy(content) {
-    const importRow = createSettingRow(importEntry.title, createButton('选择文件', { onClick: unavailable }));
+    const importRow = createSettingRow(importEntry.title, createButton(i18n.chat.chooseFile, { onClick: unavailable }));
     const rows = [
-      createSettingRow(archiveEntry.title, createButton('管理', { onClick: showHistory })),
+      createSettingRow(archiveEntry.title, createButton(i18n.chat.manage, { onClick: showHistory })),
       importRow,
     ];
     if (mobile) {
@@ -289,11 +289,10 @@ export function mountApp(app, layout, compact) {
 
   function deleteSessions(items) {
     const single = items.length === 1;
-    const subject = single ? '「' + items[0].title + '」' : '选中的 ' + items.length + ' 条对话';
     const dialog = openConfirmDialog({
-      title: single ? '删除此对话？' : '删除 ' + items.length + ' 条对话？',
-      description: single ? '将删除' + subject + '的全部本地消息记录，此操作不可撤销。' : '删除后，所选对话的消息记录将无法恢复。',
-      confirmLabel: '删除',
+      title: single ? i18n.chat.deleteTitle : i18n.chat.deleteManyTitle(items.length),
+      description: single ? i18n.chat.deleteWarning(items[0].title) : i18n.chat.deleteManyWarning,
+      confirmLabel: i18n.chat.delete,
       onCancel: () => sidebar.setConfirmDialog?.(null),
       onConfirm() {
         sidebar.setConfirmDialog?.(null);
@@ -303,8 +302,8 @@ export function mountApp(app, layout, compact) {
     sidebar.setConfirmDialog?.(dialog);
   }
 
-  const exportOptions = ['Markdown', 'JSON', 'HTML', 'JSONL', 'PDF'].map(value => ({
-    value, label: '导出 ' + value, icon: 'download',
+  const exportOptions = Object.entries(i18n.chat.formats).map(([value, format]) => ({
+    value, label: i18n.chat.exportFormat(format), icon: 'download',
   }));
 
   function openSessionMenu(item, trigger, title) {
@@ -312,17 +311,17 @@ export function mountApp(app, layout, compact) {
       trigger,
       groups: [
         { items: [
-          { value: 'rename', label: '重命名', icon: 'edit' },
-          { value: 'star', label: item.starred ? '取消收藏' : '收藏', icon: 'star' },
+          { value: 'rename', label: i18n.chat.rename, icon: 'edit' },
+          { value: 'star', label: item.starred ? i18n.chat.unfavorite : i18n.chat.favorite, icon: 'star' },
           ...mobile ? [] : [
-            { value: 'settings', label: '对话设置', icon: 'settings' },
-            { value: 'compact', label: '压缩上下文', icon: 'minimize' },
+            { value: 'settings', label: i18n.chat.settings, icon: 'settings' },
+            { value: 'compact', label: i18n.chat.compact, icon: 'minimize' },
           ],
         ] },
         ...mobile ? [] : [{ dividerBefore: true, items: exportOptions }],
         { dividerBefore: true, items: [
-          ...mobile ? [] : [{ value: 'archive', label: '归档', icon: 'archive' }],
-          { value: 'delete', label: '删除对话', icon: 'trash' },
+          ...mobile ? [] : [{ value: 'archive', label: i18n.chat.archive, icon: 'archive' }],
+          { value: 'delete', label: i18n.chat.deleteChat, icon: 'trash' },
         ] },
       ],
       onSelect(option) {
@@ -353,7 +352,7 @@ export function mountApp(app, layout, compact) {
         opener.setAttribute('aria-current', String(activeSession === item));
       }
       setSessionTitle(title, item.title);
-      time.textContent = item.generation === 'running' ? '刚刚' : sessionMeta(item);
+      time.textContent = item.generation === 'running' ? i18n.chat.justNow : sessionMeta(item);
     }
     return { root, title, sync };
   }
@@ -367,7 +366,7 @@ export function mountApp(app, layout, compact) {
 
     const acts = el('div', 'xs-sess-acts');
     const more = createIconButton('moreHorizontal', {
-      label: '更多操作', size: 'sm',
+      label: i18n.chat.more, size: 'sm',
       onClick(event) {
         event.stopPropagation();
         openSessionMenu(item, more, title);
@@ -389,18 +388,18 @@ export function mountApp(app, layout, compact) {
       if (running) {
         const spinner = el('span', 'ui-spinner');
         spinner.setAttribute('role', 'img');
-        spinner.ariaLabel = compacting ? '压缩中' : '运行中';
+        spinner.ariaLabel = compacting ? i18n.chat.compacting : i18n.chat.running;
         acts.append(spinner);
         return;
       }
       const dot = item.unread ? el('span', 'ui-dot accent') : null;
       if (dot) {
         dot.setAttribute('role', 'img');
-        dot.ariaLabel = '未读';
+        dot.ariaLabel = i18n.chat.unread;
         if (mobile) return acts.append(dot);
       }
       more.replaceChildren(dot ?? moreIcon);
-      more.title = more.ariaLabel = dot ? '未读，更多操作' : '更多操作';
+      more.title = more.ariaLabel = dot ? i18n.chat.unreadMore : i18n.chat.more;
       acts.append(more);
     }
     sessionViews.set(item, syncRow);
@@ -426,7 +425,7 @@ export function mountApp(app, layout, compact) {
   syncProfile();
   sideFoot.append(sideAvatar, sideUser);
   sideFoot.append(createIconButton('settings', {
-    label: '系统设置', onClick: () => openSettingsCategory(),
+    label: i18n.chat.systemSettings, onClick: () => openSettingsCategory(),
   }));
   side.append(sideHead, newBtn, sideList, sideFoot);
 
@@ -435,14 +434,14 @@ export function mountApp(app, layout, compact) {
   const chatTopLeft = el('div', 'xs-chat-top-left');
   const chatTopRight = el('div', 'xs-chat-top-right');
   const expandSideBtn = createIconButton('sidebar', {
-    label: '展开侧栏',
+    label: i18n.chat.expandSidebar,
   });
   expandSideBtn.hidden = true;
-  const chatTitle = el('span', 't-heading', '新对话');
+  const chatTitle = el('span', 't-heading', i18n.chat.newTitle);
   chatTopLeft.append(expandSideBtn, chatTitle);
 
   const globalSearchBtn = createIconButton('search', {
-    label: mobile ? '搜索对话或消息' : '全局搜索 (Ctrl+K)',
+    label: mobile ? i18n.chat.search : i18n.chat.shortcut,
     onClick: () => triggerGlobalSearch(),
   });
   globalSearchBtn.setAttribute('aria-haspopup', 'dialog');
@@ -464,12 +463,12 @@ export function mountApp(app, layout, compact) {
 
   const quoteBar = el('div', 'ui-alert-bar');
   quoteBar.setAttribute('role', 'group');
-  quoteBar.ariaLabel = '引用消息';
+  quoteBar.ariaLabel = i18n.chat.quote;
   const quoteContent = el('div', 'ui-alert-bar-text');
   const quoteText = el('span', 't-caption');
   quoteText.setAttribute('aria-live', 'polite');
   quoteContent.append(iconEl('quote'), quoteText);
-  quoteBar.append(quoteContent, createIconButton('close', { label: '取消引用', onClick: () => setQuote('') }));
+  quoteBar.append(quoteContent, createIconButton('close', { label: i18n.chat.clearQuote, onClick: () => setQuote('') }));
 
   function syncQuote() {
     const text = activeSession.quoteDraft || '';
@@ -494,7 +493,7 @@ export function mountApp(app, layout, compact) {
     const atBottom = chatBody.scrollHeight - chatBody.clientHeight - previousScroll <= 1;
     const editor = el('div', 'ui-section');
     const input = el('textarea', 'ui-textarea');
-    input.ariaLabel = '编辑提问';
+    input.ariaLabel = i18n.chat.editQuestion;
     input.rows = 3;
     input.value = text.textContent;
 
@@ -505,8 +504,8 @@ export function mountApp(app, layout, compact) {
       if (restoreFocus) trigger.focus({ preventScroll: true });
     }
 
-    const cancel = createButton('取消', { onClick: () => close(true) });
-    const send = createButton('发送', {
+    const cancel = createButton(i18n.chat.cancel, { onClick: () => close(true) });
+    const send = createButton(i18n.chat.send, {
       variant: 'primary', disabled: true,
       onClick() {
         unavailable();
@@ -540,29 +539,29 @@ export function mountApp(app, layout, compact) {
     const promptText = el('span', '', turn.question);
     const promptActions = el('div', 'xs-msg-actions');
     const quotePrompt = createIconButton('quote', {
-      label: '引用提问', size: 'sm', onClick: () => setQuote(promptText.textContent),
+      label: i18n.chat.quoteQuestion, size: 'sm', onClick: () => setQuote(promptText.textContent),
     });
     const editPrompt = createIconButton('edit', {
-      label: '编辑提问', size: 'sm', onClick: () => openPromptEditor(user, promptText, editPrompt),
+      label: i18n.chat.editQuestion, size: 'sm', onClick: () => openPromptEditor(user, promptText, editPrompt),
     });
     const forkPrompt = createIconButton('fork', {
-      label: '从此提问创建分支', size: 'sm', onClick: unavailable,
+      label: i18n.chat.branchQuestion, size: 'sm', onClick: unavailable,
     });
-    promptActions.append(createIconButton('copy', { label: '复制提问', size: 'sm', onClick: e => copyText(promptText.textContent, { button: e.currentTarget }) }), quotePrompt, editPrompt, forkPrompt);
+    promptActions.append(createIconButton('copy', { label: i18n.chat.copyQuestion, size: 'sm', onClick: e => copyText(promptText.textContent, { button: e.currentTarget }) }), quotePrompt, editPrompt, forkPrompt);
     user.append(promptText, promptActions);
 
     const reply = el('div', 'xs-msg-ai');
     const replyActions = el('div', 'xs-msg-actions');
     const quoteReply = createIconButton('quote', {
-      label: '引用回复', size: 'sm',
+      label: i18n.chat.quoteReply, size: 'sm',
       onClick: () => setQuote(messageText(content)),
     });
     const regenerateReply = createIconButton('refresh', {
-      label: '重新生成回复', size: 'sm', onClick: unavailable,
+      label: i18n.chat.regenerate, size: 'sm', onClick: unavailable,
     });
-    const forkReply = createIconButton('fork', { label: '从此回复创建分支', size: 'sm', onClick: unavailable });
+    const forkReply = createIconButton('fork', { label: i18n.chat.branchReply, size: 'sm', onClick: unavailable });
     replyActions.append(
-      createIconButton('copy', { label: '复制回复', size: 'sm', onClick: e => copyText(messageText(content), { button: e.currentTarget }) }),
+      createIconButton('copy', { label: i18n.chat.copyReply, size: 'sm', onClick: e => copyText(messageText(content), { button: e.currentTarget }) }),
       quoteReply, regenerateReply, forkReply,
     );
     reply.append(...content, replyActions);
@@ -602,8 +601,8 @@ export function mountApp(app, layout, compact) {
     const box = el('div', 'xs-composer');
     const ta = document.createElement('textarea');
     ta.rows = 1;
-    ta.ariaLabel = '输入消息';
-    ta.placeholder = item.mode === 'empty' ? (mobile ? '发消息…' : '输入消息，或将文件拖到这里…') : '继续提问…';
+    ta.ariaLabel = i18n.chat.message;
+    ta.placeholder = item.mode === 'empty' ? (mobile ? i18n.chat.mobilePlaceholder : i18n.chat.placeholder) : i18n.chat.followUp;
     ta.value = item.messageDraft ?? '';
     ta.oninput = () => { item.messageDraft = ta.value; syncSendState(); };
 
@@ -650,7 +649,7 @@ export function mountApp(app, layout, compact) {
     modelBtn.type = 'button';
     modelBtn.setAttribute('aria-expanded', 'false');
     const modelLabel = el('span');
-    modelBtn.title = '选择模型';
+    modelBtn.title = i18n.chat.selectModel;
     modelBtn.setAttribute('aria-haspopup', 'listbox');
     modelBtn.append(modelLabel, iconEl('chevronDown'));
     modelBtn.onclick = () => {
@@ -659,7 +658,7 @@ export function mountApp(app, layout, compact) {
       openPopoverMenu({
         trigger: modelBtn,
         searchable: true,
-        searchPlaceholder: '搜索模型…',
+        searchPlaceholder: i18n.chat.searchModels,
         above: true,
         value: model.selected,
         groups,
@@ -671,8 +670,8 @@ export function mountApp(app, layout, compact) {
     };
 
     const thinkBtn = el('button', 'ui-thinking-btn');
-    const thinkLabel = el('span', '', '自动');
-    thinkBtn.title = '思考等级';
+    const thinkLabel = el('span', '', i18n.chat.auto);
+    thinkBtn.title = i18n.chat.thinking;
     thinkBtn.setAttribute('aria-haspopup', 'listbox');
     thinkBtn.append(thinkLabel, iconEl('chevronDown'));
     thinkBtn.type = 'button';
@@ -684,12 +683,12 @@ export function mountApp(app, layout, compact) {
         value: 'auto',
         groups: [{
           items: [
-            { value: 'auto', label: '自动' },
-            { value: 'off', label: '关闭' },
-            { value: 'low', label: '低' },
-            { value: 'medium', label: '中' },
-            { value: 'high', label: '高' },
-            { value: 'xhigh', label: '超高' },
+            { value: 'auto', label: i18n.chat.auto },
+            { value: 'off', label: i18n.chat.close },
+            { value: 'low', label: i18n.chat.low },
+            { value: 'medium', label: i18n.chat.medium },
+            { value: 'high', label: i18n.chat.high },
+            { value: 'xhigh', label: i18n.chat.extraHigh },
           ],
         }],
         onSelect: unavailable,
@@ -700,7 +699,7 @@ export function mountApp(app, layout, compact) {
     left.append(attachments.addButton, pill);
 
     const right = el('div', 'xs-composer-right');
-    const sendBtn = createIconButton('send', { label: '发送' });
+    const sendBtn = createIconButton('send', { label: i18n.chat.send });
     sendBtn.classList.add('xs-send');
     function syncSendState() {
       sendBtn.disabled = item.generation !== 'running' && (item.loading || !ta.value.trim() && attachments.root.hidden);
@@ -710,7 +709,7 @@ export function mountApp(app, layout, compact) {
       const running = item.generation === 'running' || compacting;
       if (running) closePromptEditor?.();
       for (const button of idleActions) button.disabled = running;
-      sendBtn.title = sendBtn.ariaLabel = compacting ? '停止压缩' : running ? '停止' : '发送';
+      sendBtn.title = sendBtn.ariaLabel = compacting ? i18n.chat.stopCompacting : running ? i18n.chat.stop : i18n.chat.send;
       sendBtn.replaceChildren(iconEl(running ? 'stop' : 'send'));
       syncSendState();
     };
@@ -722,11 +721,11 @@ export function mountApp(app, layout, compact) {
     };
     sendBtn.onclick = () => {
       if (item.generation === 'running') return stopReply(item);
-      if (!attachments.root.hidden) return showToast('目前仅支持文字，请先移除附件。');
+      if (!attachments.root.hidden) return showToast(i18n.chat.textOnly);
       sendText(item, ta.value.trim());
     };
     syncComposer();
-    right.append(createIconButton('mic', { label: '语音输入', onClick: unavailable }), sendBtn);
+    right.append(createIconButton('mic', { label: i18n.chat.voice, onClick: unavailable }), sendBtn);
 
     bar.append(left, right);
     box.append(attachments.root, ta, bar);
@@ -746,19 +745,19 @@ export function mountApp(app, layout, compact) {
     syncQuote();
 
     if (mode === 'empty') {
-      setSessionTitle(chatTitle, '新对话');
+      setSessionTitle(chatTitle, i18n.chat.newTitle);
       chatBody.className = 'xs-chat-body empty-mode';
-      chatBody.append(el('h2', 'xs-greeting t-title', '今天想聊点什么？'), buildComposer());
+      chatBody.append(el('h2', 'xs-greeting t-title', i18n.chat.greeting), buildComposer());
     } else {
-      setSessionTitle(chatTitle, activeSession.title || '对话');
+      setSessionTitle(chatTitle, activeSession.title || i18n.chat.conversation);
       chatBody.className = 'xs-chat-body';
 
       const stream = el('div', 'xs-stream');
       for (const turn of activeSession.turns ?? []) {
-        const actions = appendTurn(stream, turn, el('p', 't-body', turn.answer || (turn.pending ? '…' : '')));
+        const actions = appendTurn(stream, turn, el('p', 't-body', turn.answer || (turn.pending ? i18n.chat.pending : '')));
         actions.hidden = !!turn.pending || !turn.answer;
       }
-      if (!activeSession.turns) stream.append(el('p', 't-caption', activeSession.loading ? '正在加载…' : '无法读取对话'));
+      if (!activeSession.turns) stream.append(el('p', 't-caption', activeSession.loading ? i18n.chat.loading : i18n.chat.loadFailed));
       chatBody.append(stream);
       chatFoot.append(buildComposer());
     }

@@ -1,3 +1,4 @@
+import { i18n } from '../../interface/i18n/index.js';
 import { login, answer } from '../chat.js';
 import { createButton, createFormSection, createSettingRow, el, showToast } from '../../interface/components/index.js';
 import { copyText } from './clipboard.js';
@@ -5,27 +6,27 @@ import { copyText } from './clipboard.js';
 export function openLogin(modal, provider, method, key, onSuccess) {
   const controller = new AbortController();
   const { signal } = controller;
-  const status = el('p', 't-caption', '正在连接服务商…');
+  const status = el('p', 't-caption', i18n.login.connecting);
   status.setAttribute('role', 'status');
   const notices = el('div', 'ui-section');
   const prompt = el('div', 'ui-section');
   const ctx = modal.pushSubpage({
-    title: `${provider.name} 登录`,
+    title: i18n.login.title(provider.name),
     onBack: () => controller.abort(),
     render(body) {
-      body.append(status, notices, prompt, createButton('取消登录', { onClick: () => ctx.back() }));
+      body.append(status, notices, prompt, createButton(i18n.login.cancel, { onClick: () => ctx.back() }));
     },
   });
 
   function notice(event) {
-    status.textContent = event.text || '请在服务商页面完成授权';
+    status.textContent = event.text || i18n.login.authorize;
     if (event.code) {
-      notices.append(createSettingRow('设备码', [el('code', '', event.code), createButton('复制', {
-        onClick: () => copyText(event.code, { message: '设备码已复制' }),
+      notices.append(createSettingRow(i18n.login.deviceCode, [el('code', '', event.code), createButton(i18n.login.copy, {
+        onClick: () => copyText(event.code, { message: i18n.login.copied }),
       })]));
     }
     if (event.url && URL.canParse(event.url) && new URL(event.url).protocol === 'https:') {
-      const link = el('a', 'ui-btn primary', '打开授权页面');
+      const link = el('a', 'ui-btn primary', i18n.login.open);
       link.href = event.url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
@@ -36,11 +37,11 @@ export function openLogin(modal, provider, method, key, onSuccess) {
   function ask(step) {
     async function submit(value) {
       prompt.replaceChildren();
-      status.textContent = '正在等待服务商确认…';
+      status.textContent = i18n.login.waiting;
       try { await answer(step.id, value, signal); }
       catch {
         if (!signal.aborted) {
-          showToast('提交失败，请重新登录', 'error');
+          showToast(i18n.login.submitFailed, 'error');
           ctx.back();
         }
       }
@@ -53,20 +54,20 @@ export function openLogin(modal, provider, method, key, onSuccess) {
     const section = createFormSection(step.label);
     prompt.replaceChildren(section);
     if (step.choices) {
-      status.textContent = '请选择登录方式。远程访问建议选择设备码或复制授权码。';
+      status.textContent = i18n.login.chooseMethod;
       for (const choice of step.choices) {
         section.append(createButton(choice.label, { onClick: () => submit(choice.id) }));
         if (choice.description) section.append(el('p', 't-caption', choice.description));
       }
       return;
     }
-    if (!notices.childElementCount) status.textContent = '请按服务商提示继续';
+    if (!notices.childElementCount) status.textContent = i18n.login.instructions;
     const input = el('input', 'ui-input');
     input.type = step.secret ? 'password' : 'text';
     input.autocomplete = 'off';
     input.ariaLabel = step.label;
     input.placeholder = step.hint || '';
-    const next = createButton('继续', { variant: 'primary', onClick: () => {
+    const next = createButton(i18n.login.continue, { variant: 'primary', onClick: () => {
       if (step.secret && !input.value.trim()) return input.focus();
       submit(input.value);
       input.value = '';
@@ -85,6 +86,6 @@ export function openLogin(modal, provider, method, key, onSuccess) {
     if (signal.aborted) return;
     notices.replaceChildren();
     prompt.replaceChildren();
-    status.textContent = '登录未完成或已超时，请返回后重试。';
+    status.textContent = i18n.login.failed;
   });
 }

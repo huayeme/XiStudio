@@ -1,3 +1,4 @@
+import { i18n } from '../../interface/i18n/index.js';
 import { closeMenu, el } from '../../interface/components/index.js';
 
 function fitViewport() {
@@ -35,7 +36,7 @@ export function mountSidebar({ frame, side, pane, expand, collapse }) {
   const shade = el('div', 'xs-side-shade');
   side.before(shade);
   side.id = 'sessionDrawer';
-  side.ariaLabel = '对话侧栏';
+  side.ariaLabel = i18n.ui.sidebar;
   expand.setAttribute('aria-controls', side.id);
   let confirmDialog;
   function toggle(open) {

@@ -1,3 +1,4 @@
+import { i18n } from '../../interface/i18n/index.js';
 import {
   createSearchHighlighter,
   openGlobalSearchDialog,
@@ -9,7 +10,7 @@ export function mountSearch({
 }) {
   function runGlobalSearch(rawQuery) {
     const q = rawQuery.trim().toLowerCase();
-    if (!q) return [{ label: '最近对话', items: workspaces.current.sessions
+    if (!q) return [{ label: i18n.search.recent, items: workspaces.current.sessions
       .map((item, idx) => ({ type: 'session', idx, title: item.title, meta: sessionMeta(item), archived: item.archived }))
       .filter(item => !item.archived) }];
     const words = q.split(/\s+/);
@@ -26,11 +27,11 @@ export function mountSearch({
       const titleMatch = matchText(s.title);
       const before = msgHits.length;
       for (const [turnIndex, turn] of s.turns.entries()) {
-        for (const [role, title] of [['用户', turn.question], ['助手', turn.answer || turn.summary]]) {
+        for (const [role, title] of [['user', turn.question], ['assistant', turn.answer || turn.summary]]) {
           if (!title || !matchText(title) || (titleMatch && title === s.title)) continue;
           msgHits.push({ type: 'message', idx: s.idx, turnIndex, title, role, query: q,
-            detail: mobile ? (role === '用户' ? '提问 · ' : '回复 · ') + s.title : s.title,
-            meta: mobile ? undefined : role });
+            detail: mobile ? (role === 'user' ? i18n.search.question(s.title) : i18n.search.answer(s.title)) : s.title,
+            meta: mobile ? undefined : role === 'user' ? i18n.chat.user : i18n.search.assistant });
         }
       }
       if (titleMatch || (before === msgHits.length && matchText(`${s.title} ${s.detail}`))) {
@@ -45,9 +46,9 @@ export function mountSearch({
       .map(s => ({ type: 'setting', ...s }));
 
     return [
-      { label: '对话', icon: 'chat', items: titleHits },
-      { label: '消息内容', icon: 'fileText', items: msgHits },
-      { label: '系统设置', icon: 'settings', items: settingHits },
+      { label: i18n.chat.conversation, icon: 'chat', items: titleHits },
+      { label: i18n.search.messages, icon: 'fileText', items: msgHits },
+      { label: i18n.chat.systemSettings, icon: 'settings', items: settingHits },
     ];
   }
 
@@ -57,7 +58,7 @@ export function mountSearch({
       if (!target) return;
       selectSession(target);
       if (item.type === 'message') {
-        const selector = (item.role || target.role) === '助手' ? '.xs-msg-ai' : '.xs-msg-user';
+        const selector = (item.role || target.role) === 'assistant' ? '.xs-msg-ai' : '.xs-msg-user';
         const message = chatBody.querySelectorAll(selector)[item.turnIndex];
         const text = message?.querySelector(':scope > span, :scope > p');
         const mark = text && !text.childElementCount && createSearchHighlighter(item.query)(text);
@@ -76,8 +77,8 @@ export function mountSearch({
   const triggerGlobalSearch = () => {
     let untrack;
     const dialog = openGlobalSearchDialog({
-      title: '全局搜索',
-      placeholder: mobile ? '搜索对话或消息…' : '搜索对话、消息或设置…',
+      title: i18n.search.global,
+      placeholder: mobile ? i18n.search.chatPlaceholder : i18n.search.globalPlaceholder,
       search: runGlobalSearch,
       onSelect: handleGlobalSearchSelect,
       onClose: () => untrack?.(),

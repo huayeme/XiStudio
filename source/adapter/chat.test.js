@@ -1,11 +1,12 @@
+import { fixture } from '../../tests/i18n/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupModel } from '../../tests/model.js';
 
-test('text chat with real SDK and local streaming provider', { timeout: 30000 }, async t => {
+test(fixture.chat, { timeout: 30000 }, async t => {
   const {root, cwd, requests} = await setupModel(t);
   const {createChat, listChats, openChat, ChatError} = await import('./index.js');
-  await t.test('built-in directory and isolated credential lifecycle', async () => {
+  await t.test(fixture.credentials, async () => {
     const {getBuiltinCatalog, getCatalog, setProviderKey} = await import('./index.js');
     const builtin = await getBuiltinCatalog();
     assert.ok(builtin.readOnly && builtin.providers.every(p => !p.connected && !p.removable));
@@ -22,31 +23,31 @@ test('text chat with real SDK and local streaming provider', { timeout: 30000 },
     assert.ok(!(await getCatalog(cwd)).providers.find(p => p.id === 'deepseek').removable);
     await assert.rejects(setProviderKey('fixture', null), {code:'INVALID_INPUT'});
   });
-  await t.test('public session contract', async () => {
+  await t.test(fixture.contract, async () => {
     await assert.rejects(createChat('.'), {code:'INVALID_WORKSPACE'});
     const a = await createChat(cwd);
     assert.deepEqual(await listChats(cwd), []);
     await assert.rejects(a.send('  '), {code:'INVALID_INPUT'});
     const chunks = [];
-    assert.equal(await a.send('first', d => chunks.push(d)), 'done');
-    assert.equal(chunks.join(''), '你好');
+    assert.equal(await a.send(fixture.first, d => chunks.push(d)), 'done');
+    assert.equal(chunks.join(''), fixture.reply);
     assert.equal((await listChats(cwd))[0].id, a.id);
     await assert.rejects(openChat(root,a.id), {code:'NOT_FOUND'});
     await a.close();
     assert.throws(() => a.history(), {code:'CLOSED'});
     const [b,c] = await Promise.all([openChat(cwd,a.id),openChat(cwd,a.id)]);
     assert.equal(b,c);
-    assert.deepEqual(b.history().map(m => m.text), ['first','你好']);
-    await b.send('second');
+    assert.deepEqual(b.history().map(m => m.text), [fixture.first,fixture.reply]);
+    await b.send(fixture.second);
     assert.ok(requests.at(-1).messages.some(m => m.role === 'assistant'));
     const started = Promise.withResolvers();
     const run = b.send('wait-for-stop',started.resolve);
     await started.promise;
-    await assert.rejects(c.send('more'), {code:'BUSY'});
+    await assert.rejects(c.send(fixture.more), {code:'BUSY'});
     await assert.rejects(c.close(), {code:'BUSY'});
     const other = await createChat(cwd);
     assert.notEqual(other.id,b.id);
-    assert.equal(await other.send('parallel'), 'done');
+    assert.equal(await other.send(fixture.parallel), 'done');
     assert.equal(b.busy,true);
     await c.stop();
     assert.equal(await run,'stopped');
@@ -59,7 +60,7 @@ test('text chat with real SDK and local streaming provider', { timeout: 30000 },
     await b.close();
   });
 
-  await t.test('start, stream, resume, stop, fail and close', async () => {
+  await t.test(fixture.lifecycle, async () => {
     async function reply(workspace, id, text, push) {
       if (typeof text !== 'string' || !text.trim()) throw new ChatError('INVALID_INPUT', 'send');
       const chat = id === null ? await createChat(workspace) : await openChat(workspace, id);
@@ -74,22 +75,22 @@ test('text chat with real SDK and local streaming provider', { timeout: 30000 },
     }
 
     const events = [];
-    const first = await reply(cwd, null, '早上好', event => events.push(event));
+    const first = await reply(cwd, null, fixture.greeting, event => events.push(event));
     const { id } = first;
     assert.deepEqual(events[0], {type:'chat', id});
-    assert.equal(events.slice(1).map(event => event.text).join(''), '你好');
+    assert.equal(events.slice(1).map(event => event.text).join(''), fixture.reply);
     assert.equal(first.status, 'done');
     assert.deepEqual(first.messages.map(m => m.role), ['user', 'assistant']);
     assert.ok(first.messages.every(m => Number.isFinite(m.timestamp)));
     const row = (await listChats(cwd)).find(row => row.id === id);
-    assert.equal(row.title, '早上好');
+    assert.equal(row.title, fixture.greeting);
     assert.ok(Number.isFinite(row.updatedAt));
     assert.deepEqual(await resume(cwd, id), {id, busy:false, messages:first.messages});
     const next = await reply(cwd, id, 'simulate-length', event => {
-      if (event.type === 'delta') throw new Error('socket closed');
+      if (event.type === 'delta') throw new Error(fixture.socketClosed);
     });
     assert.equal(next.status, 'truncated');
-    assert.equal(next.messages.at(-1).text, '你好');
+    assert.equal(next.messages.at(-1).text, fixture.reply);
     const started = Promise.withResolvers();
     let freshId;
     const pending = reply(cwd, null, 'wait-for-stop', event => {

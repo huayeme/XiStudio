@@ -1,3 +1,4 @@
+import { i18n } from '../../interface/i18n/index.js';
 import { unavailable } from '../unavailable.js';
 import {
   setFormActions, createButton, createFormSection, createIconButton, createReadOnlyText,
@@ -16,7 +17,7 @@ function renderPromptInput(body, label, draft, { rows, onChange }) {
     onChange?.();
   };
   const toggle = createSwitch({
-    label: '启用' + label, checked: draft.enabled,
+    label: i18n.prompts.enable(label), checked: draft.enabled,
     onChange(enabled) {
       draft.enabled = enabled;
       input.disabled = !enabled;
@@ -30,8 +31,8 @@ function renderPromptInput(body, label, draft, { rows, onChange }) {
 }
 
 function renderProjectPrompt(body, draft, sources) {
-  const combinedSection = createFormSection('合并后的提示词');
-  const output = createReadOnlyText({ label: '合并后的提示词' });
+  const combinedSection = createFormSection(i18n.prompts.combined);
+  const output = createReadOnlyText({ label: i18n.prompts.combined });
   combinedSection.append(output);
 
   function updateCombinedPrompt() {
@@ -39,13 +40,13 @@ function renderProjectPrompt(body, draft, sources) {
       draft.enabled && draft.body.trim(),
       ...sources.filter(file => draft.files[file.path]).map(file => file.text),
     ];
-    output.textContent = parts.filter(Boolean).join('\n') || '暂无内容';
+    output.textContent = parts.filter(Boolean).join('\n') || i18n.prompts.empty;
   }
 
-  renderPromptInput(body, '项目指令', draft, { rows: 3, onChange: updateCombinedPrompt });
+  renderPromptInput(body, i18n.prompts.projectInstructions, draft, { rows: 3, onChange: updateCombinedPrompt });
   for (const [index, file] of sources.entries()) {
-    const label = '使用' + file.label;
-    const content = createReadOnlyText({ label: file.label + ' 正文（只读）', text: file.text });
+    const label = i18n.prompts.use(file.label);
+    const content = createReadOnlyText({ label: i18n.prompts.readOnly(file.label), text: file.text });
     content.id = 'workspace-prompt-file-' + index;
     content.hidden = !draft.files[file.path];
     const include = createSwitch({
@@ -67,16 +68,16 @@ function renderProjectPrompt(body, draft, sources) {
 }
 
 export function openPromptPage(modal, prompt, sources) {
-  const title = sources ? '项目提示词' : '系统提示词';
+  const title = sources ? i18n.prompts.project : i18n.prompts.system;
   const draft = structuredClone(prompt);
   const isDirty = () => JSON.stringify(draft) !== JSON.stringify(prompt);
   modal.pushSubpage({
     title, isDirty,
     render(body, ctx) {
       if (sources) renderProjectPrompt(body, draft, sources);
-      else renderPromptInput(body, '系统指令', draft, { rows: 16 });
+      else renderPromptInput(body, i18n.prompts.systemInstructions, draft, { rows: 16 });
 
-      const save = createButton('保存', {
+      const save = createButton(i18n.prompts.save, {
         variant: 'submit',
         onClick() {
           unavailable();
@@ -94,12 +95,12 @@ export function openSessionSettings(item, confirmDiscard) {
   dialog.tabIndex = -1;
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
-  dialog.ariaLabel = '对话设置';
+  dialog.ariaLabel = i18n.chat.settings;
   const head = el('div', 'ui-topbar ui-modal-head');
   const left = el('div', 'ui-modal-head-left');
-  left.append(el('h3', 't-heading', '对话设置'));
+  left.append(el('h3', 't-heading', i18n.chat.settings));
   const right = el('div', 'ui-modal-head-right');
-  const close = createIconButton('close', { label: '关闭对话设置', onClick: requestClose });
+  const close = createIconButton('close', { label: i18n.prompts.closeSettings, onClick: requestClose });
   right.append(close);
   head.append(left, right);
   const body = el('div', 'ui-modal-subpage-body');
@@ -109,8 +110,8 @@ export function openSessionSettings(item, confirmDiscard) {
     tools: item.tools ?? {},
   };
   const draft = structuredClone(initial);
-  const field = renderPromptInput(body, '对话提示词', draft.prompt, { rows: 3 });
-  const tools = createFormSection('工具');
+  const field = renderPromptInput(body, i18n.prompts.conversation, draft.prompt, { rows: 3 });
+  const tools = createFormSection(i18n.prompts.tools);
   for (const { name, description } of item.toolCatalog ?? []) {
     const row = createSwitchRow(name, {
       description,
@@ -121,8 +122,8 @@ export function openSessionSettings(item, confirmDiscard) {
   }
   body.append(tools);
 
-  const cancel = createButton('取消', { onClick: requestClose });
-  const save = createButton('保存', {
+  const cancel = createButton(i18n.chat.cancel, { onClick: requestClose });
+  const save = createButton(i18n.prompts.save, {
     variant: 'submit',
     onClick() {
       unavailable();

@@ -1,3 +1,4 @@
+import { i18n } from '../interface/i18n/index.js';
 import { createAgentSession, SessionManager, ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent';
 
 async function records(cwd) {
@@ -47,7 +48,7 @@ async function connect(cwd, manager) {
       try {
         if (selection && (session.model?.provider !== selection.provider || session.model?.id !== selection.id)) {
           const model = session.modelRuntime.getModel(selection.provider, selection.id);
-          if (!model) throw new Error('Unknown model');
+          if (!model) throw new Error(i18n.errors.unknownModel);
           await session.setModel(model, { persist: false });
         }
         unsubscribe = session.subscribe(event => {
@@ -65,8 +66,8 @@ async function connect(cwd, manager) {
             }
           },
         });
-        if (earlyAbort && !(await earlyAbort)) throw new Error('Abort failed');
-        if (reason === 'error') throw new Error('Generation failed');
+        if (earlyAbort && !(await earlyAbort)) throw new Error(i18n.errors.abortFailed);
+        if (reason === 'error') throw new Error(i18n.errors.generationFailed);
         if (run === 'stopping' || reason === 'aborted') return 'stopped';
         return reason === 'length' ? 'truncated' : 'done';
       } finally {
@@ -141,7 +142,7 @@ export function login(provider, method, interaction) {
         if (typeof answer !== 'string' || (choices && !choices.some(c => c.id === answer)) ||
             (q.type === 'secret' && !answer.trim()) ||
             (type === 'api_key' && (/^[!$]/.test(answer.trim()) || /[\r\n]/.test(answer)))) {
-          throw new Error('Invalid login response');
+          throw new Error(i18n.errors.invalidLogin);
         }
         return answer.trim();
       },
@@ -175,7 +176,7 @@ export function setDefault(cwd, model) {
     const settings = SettingsManager.create(cwd);
     settings.setDefaultModelAndProvider(model.provider, model.id);
     await settings.flush();
-    if (settings.drainErrors().length) throw new Error('Settings write failed');
+    if (settings.drainErrors().length) throw new Error(i18n.errors.settingsFailed);
     return true;
   });
 }

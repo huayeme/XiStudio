@@ -1,8 +1,9 @@
+import { fixture } from '../../tests/i18n/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupModel } from '../../tests/model.js';
 
-test('provider sign-in over HTTP', {timeout: 30000}, async t => {
+test(fixture.login, {timeout: 30000}, async t => {
   const { cwd } = await setupModel(t);
   const { createSite } = await import('./server.js');
   const site = await createSite(cwd);
@@ -55,7 +56,7 @@ test('provider sign-in over HTTP', {timeout: 30000}, async t => {
     assert.equal(replies.length,0);
     return events;
   }
-  await t.test('OAuth selection, code exchange, persisted state and logout', async () => {
+  await t.test(fixture.oauth, async () => {
     const events = await flow('anthropic','oauth',['copy_code','fixture-auth-code']);
     assert.ok(events.some(e => e.url?.startsWith('https://claude.ai/')));
     assert.equal(events.at(-1).type,'end');
@@ -67,7 +68,7 @@ test('provider sign-in over HTTP', {timeout: 30000}, async t => {
     assert.equal((await post('provider-logout',{provider:'anthropic'})).status,200);
     assert.ok(!(await state('anthropic')).removable);
   });
-  await t.test('device-code login exposes only user code', async () => {
+  await t.test(fixture.device, async () => {
     const events = await flow('kimi-coding','oauth',[]);
     assert.equal(events.at(-1).type,'end');
     assert.ok(events.some(e => e.code === 'KIMI-TEST' && e.url.startsWith('https://')));
@@ -75,13 +76,13 @@ test('provider sign-in over HTTP', {timeout: 30000}, async t => {
     assert.ok((await state('kimi-coding')).removable);
     assert.equal((await post('provider-logout',{provider:'kimi-coding'})).status,200);
   });
-  await t.test('multi-field service provider login', async () => {
+  await t.test(fixture.steps, async () => {
     const events = await flow('cloudflare-workers-ai','apikey',['fixture-secret','fixture-account']);
     assert.equal(events.at(-1).type,'end');
     assert.ok((await state('cloudflare-workers-ai')).removable);
     assert.equal((await post('provider-logout',{provider:'cloudflare-workers-ai'})).status,200);
   });
-  await t.test('failed or cancelled login never reports success', async () => {
+  await t.test(fixture.cancelled, async () => {
     const events = await flow('anthropic','oauth',['invalid-choice']);
     assert.equal(events.at(-1).type, 'error');
     const request = {provider:'anthropic',method:'oauth'};

@@ -1,14 +1,15 @@
+import { i18n } from '../interface/i18n/index.js';
 const errors = {
-  BUSY: '这个对话正在运行，请稍后再发送。',
-  NOT_FOUND: '当前工作区中找不到这个对话。',
-  INVALID_INPUT: '请输入有效的文字消息（请求不超过 1 MB）。',
-  SEND_FAILED: '回复失败，请检查服务端的模型配置与授权。',
-  ENGINE_FAILED: '无法访问会话，请检查服务端配置。',
-  FORBIDDEN: '当前站点不允许访问此服务。',
+  BUSY: i18n.errors.busy,
+  NOT_FOUND: i18n.errors.notFound,
+  INVALID_INPUT: i18n.errors.invalidInput,
+  SEND_FAILED: i18n.errors.sendFailed,
+  ENGINE_FAILED: i18n.errors.engineFailed,
+  FORBIDDEN: i18n.errors.forbidden,
 };
 
 export function errorText(error) {
-  return errors[error.message] || '连接异常，请重新打开对话核对进度。';
+  return errors[error.message] || i18n.errors.connection;
 }
 
 async function request(path, data, signal) {

@@ -1,3 +1,4 @@
+import { i18n } from '../interface/i18n/index.js';
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import * as engine from './pi.js';
@@ -116,7 +117,7 @@ export async function setProviderKey(provider, key) {
   let supplied = false;
   await loginProvider(provider, 'apikey', {
     async ask(step) {
-      if (supplied || !step.secret) throw new Error('Interactive login required');
+      if (supplied || !step.secret) throw new Error(i18n.errors.interactiveRequired);
       supplied = true;
       return key;
     },

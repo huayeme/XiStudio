@@ -1,3 +1,4 @@
+import { i18n } from '../i18n/index.js';
 const svg = body =>
   `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
@@ -52,27 +53,27 @@ export const ICONS = Object.freeze({
 
 export const ICON_GROUPS = Object.freeze([
   {
-    label: '导航与布局',
+    label: i18n.icons.navigation,
     icons: ['sidebar', 'panelRight', 'menu', 'moreHorizontal', 'moreVertical', 'chevronUp', 'chevronDown', 'chevronLeft', 'chevronRight', 'arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight', 'externalLink'],
   },
   {
-    label: '对话与输入',
+    label: i18n.icons.chat,
     icons: ['newChat', 'chat', 'quote', 'fork', 'send', 'stop', 'sparkles', 'brain', 'paperclip', 'image', 'mic', 'globe', 'history', 'pin', 'bookmark', 'star', 'archive', 'share'],
   },
   {
-    label: '编辑与操作',
+    label: i18n.icons.editing,
     icons: ['plus', 'minus', 'close', 'check', 'checkCircle', 'search', 'filter', 'copy', 'edit', 'trash', 'refresh', 'download', 'upload', 'expand', 'minimize', 'undo'],
   },
   {
-    label: '文件与开发工具',
+    label: i18n.icons.files,
     icons: ['folder', 'folderOpen', 'file', 'fileText', 'fileCode', 'code', 'terminal', 'command', 'keyboard', 'wrench', 'plug', 'database'],
   },
   {
-    label: '模型、外观与系统',
+    label: i18n.icons.models,
     icons: ['settings', 'sliders', 'palette', 'cpu', 'bolt', 'sun', 'moon', 'monitor', 'contrast', 'bell', 'help', 'info', 'alert', 'clock'],
   },
   {
-    label: '账户、安全与连接',
+    label: i18n.icons.account,
     icons: ['user', 'users', 'shield', 'shieldCheck', 'lock', 'unlock', 'key', 'eye', 'eyeOff', 'link', 'logout', 'server'],
   },
 ]);

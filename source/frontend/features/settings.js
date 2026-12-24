@@ -1,3 +1,4 @@
+import { i18n } from '../../interface/i18n/index.js';
 import { openLogin } from './login.js';
 import { catalog, logout, saveDefault } from '../chat.js';
 import { unavailable } from '../unavailable.js';
@@ -25,7 +26,7 @@ import {
 } from '../../interface/components/index.js';
 import { openPromptPage } from './prompts.js';
 import { searchableSettings, archiveEntry, systemPromptEntry } from './settings-index.js';
-const keyLabels = { 'amazon-bedrock': 'AWS 凭据', 'google-vertex': 'Google Cloud 凭据', 'github-copilot': 'Token', huggingface: 'Token' };
+const keyLabels = { 'amazon-bedrock': i18n.settings.awsCredentials, 'google-vertex': i18n.settings.googleCredentials, 'github-copilot': i18n.providers.token, huggingface: i18n.providers.token };
 
 const root = document.documentElement;
 let settingsThemeOpt = null;
@@ -88,21 +89,21 @@ export function createSettings({
   }
 
   const API_PROTOCOLS = [
-    { value: 'openai-completions', label: 'OpenAI Chat Completions' },
-    { value: 'openai-responses', label: 'OpenAI Responses' },
-    { value: 'anthropic-messages', label: 'Anthropic Messages' },
-    { value: 'google-generative-ai', label: 'Google Gemini' },
-    { value: 'mistral-conversations', label: 'Mistral Conversations' },
-    { value: 'azure-openai-responses', label: 'Azure OpenAI Responses' },
-    { value: 'bedrock-converse-stream', label: 'Amazon Bedrock Converse' },
-    { value: 'google-vertex', label: 'Google Vertex AI' },
+    { value: 'openai-completions', label: i18n.providers.completions },
+    { value: 'openai-responses', label: i18n.providers.responses },
+    { value: 'anthropic-messages', label: i18n.providers.messages },
+    { value: 'google-generative-ai', label: i18n.providers.googleGemini },
+    { value: 'mistral-conversations', label: i18n.providers.mistral },
+    { value: 'azure-openai-responses', label: i18n.providers.azure },
+    { value: 'bedrock-converse-stream', label: i18n.providers.bedrock },
+    { value: 'google-vertex', label: i18n.providers.vertex },
   ];
 
   function formatContextWindow(tokens) {
     const n = Number(tokens);
     if (!Number.isFinite(n) || n <= 0) return '';
-    if (n >= 1000000) return `${Number((n / 1000000).toFixed(1))}M`;
-    if (n >= 1000) return `${Math.round(n / 1000)}K`;
+    if (n >= 1000000) return i18n.models.millions(Number((n / 1000000).toFixed(1)));
+    if (n >= 1000) return i18n.models.thousands(Math.round(n / 1000));
     return String(n);
   }
 
@@ -110,9 +111,9 @@ export function createSettings({
     const ctx = formatContextWindow(m.contextWindow);
     const list = [];
     if (ctx) list.push(ctx);
-    list.push('文本');
-    if (m.image) list.push('图片');
-    if (m.thinking) list.push('思考');
+    list.push(i18n.settings.text);
+    if (m.image) list.push(i18n.settings.image);
+    if (m.thinking) list.push(i18n.settings.thinking);
     return {
       description: m.name && m.name !== m.id ? m.id : '',
       badges: list,
@@ -138,14 +139,14 @@ export function createSettings({
     if (settingsModal.getActive() === 'models') settingsModal.refresh();
   }
   const THINKING_LEVEL_OPTIONS = [
-    { value: 'auto', label: '跟随模型默认' },
-    { value: 'off', label: '关闭' },
-    { value: 'minimal', label: '极低' },
-    { value: 'low', label: '低' },
-    { value: 'medium', label: '中' },
-    { value: 'high', label: '高' },
-    { value: 'xhigh', label: '超高' },
-    { value: 'max', label: '最高' },
+    { value: 'auto', label: i18n.settings.modelDefault },
+    { value: 'off', label: i18n.chat.close },
+    { value: 'minimal', label: i18n.settings.minimal },
+    { value: 'low', label: i18n.chat.low },
+    { value: 'medium', label: i18n.chat.medium },
+    { value: 'high', label: i18n.chat.high },
+    { value: 'xhigh', label: i18n.chat.extraHigh },
+    { value: 'max', label: i18n.settings.maximum },
   ];
 
   const defaultModelState = {
@@ -169,7 +170,7 @@ export function createSettings({
     const current = models.find(m => m.value === model.selected) ||
       models.find(m => m.value === preferred);
     const label = frame.querySelector('.ui-model-btn > span');
-    if (label) label.textContent = current?.label || '默认模型';
+    if (label) label.textContent = current?.label || i18n.settings.defaultModel;
   };
 
   const systemPrompt = { enabled: true, body: '' };
@@ -192,12 +193,12 @@ export function createSettings({
   let rootDirty;
 
   const settingsModal = createNavigationModal({
-    title: '系统设置',
+    title: i18n.chat.systemSettings,
     active: 'general',
     searchable: true,
-    searchPlaceholder: mobile ? '搜索设置' : '搜索',
+    searchPlaceholder: mobile ? i18n.settings.searchSettings : i18n.settings.search,
     categories: [
-      { id: 'general', label: '账户与常规', icon: 'sliders', renderProfile(button) {
+      { id: 'general', label: i18n.settings.general, icon: 'sliders', renderProfile(button) {
         const avatar = el('span', 'xs-avatar');
         syncProfile(avatar);
         avatar.ariaHidden = 'true';
@@ -205,11 +206,11 @@ export function createSettings({
         text.append(el('span', 't-heading', profileState.displayName), el('span', 't-caption', this.label));
         button.append(avatar, text);
       } },
-      { id: 'appearance', label: '外观', icon: 'palette', dividerBefore: true },
-      { id: 'models', label: '模型与服务商', icon: 'cpu' },
-      { id: 'workspace', label: '工作区', icon: 'folder' },
-      { id: 'privacy', label: '数据与隐私', icon: 'database' },
-      { id: 'advanced', label: '高级', icon: 'wrench', dividerBefore: true },
+      { id: 'appearance', label: i18n.settings.appearance, icon: 'palette', dividerBefore: true },
+      { id: 'models', label: i18n.settings.models, icon: 'cpu' },
+      { id: 'workspace', label: i18n.settings.workspace, icon: 'folder' },
+      { id: 'privacy', label: i18n.settings.privacy, icon: 'database' },
+      { id: 'advanced', label: i18n.settings.advanced, icon: 'wrench', dividerBefore: true },
     ].map(category => {
       const entries = searchableSettings.filter(item => item.catId === category.id);
       return {
@@ -230,52 +231,52 @@ export function createSettings({
       settingsThemeOpt = null;
 
       if (catId === 'general') {
-        const s1 = createFormSection('个人资料');
+        const s1 = createFormSection(i18n.settings.profile);
         const avatarEl = el('span', 'xs-avatar');
         syncProfile(avatarEl);
-        const avatarControls = [avatarEl, createButton('更换', { onClick: unavailable })];
+        const avatarControls = [avatarEl, createButton(i18n.settings.change, { onClick: unavailable })];
 
         const nameInput = el('input', 'ui-input');
         nameInput.classList.add('xs-profile-name');
         nameInput.value = profileState.displayName;
         nameInput.onchange = () => {
-          profileState.displayName = nameInput.value.trim() || '用户';
+          profileState.displayName = nameInput.value.trim() || i18n.chat.user;
           nameInput.value = profileState.displayName;
           syncProfile(avatarEl);
-          showToast('显示名称已在当前页面更新');
+          showToast(i18n.settings.nameUpdated);
         };
 
         s1.append(
-          createSettingRow('头像', avatarControls),
-          createSettingRow('显示名称', nameInput),
+          createSettingRow(i18n.settings.avatar, avatarControls),
+          createSettingRow(i18n.settings.displayName, nameInput),
         );
         content.append(s1);
       } else if (catId === 'appearance') {
-        const s = createFormSection('界面与阅读');
+        const s = createFormSection(i18n.settings.reading);
         settingsThemeOpt = createSegmented({
           value: themeMode,
           options: [
-            { value: 'system', label: '跟随系统' },
-            { value: 'light', label: '浅色' },
-            { value: 'dark', label: '深色' },
+            { value: 'system', label: i18n.settings.system },
+            { value: 'light', label: i18n.settings.light },
+            { value: 'dark', label: i18n.settings.dark },
           ],
           onChange(v) {
             applyTheme(v);
           },
         });
-        const greetRow = createSwitchRow('在首页显示个人问候语', {
+        const greetRow = createSwitchRow(i18n.settings.greeting, {
           checked: appearance.greet,
           onChange(v) { appearance.greet = v; syncAppearance(); },
         });
-        const thinkRow = createSwitchRow('显示思考过程', {
+        const thinkRow = createSwitchRow(i18n.settings.showThinking, {
           checked: appearance.thinking,
           onChange(v) { appearance.thinking = v; syncAppearance(); },
         });
         const toolOpt = createSegmented({
           value: appearance.tools,
           options: [
-            { value: 'expanded', label: '默认展开' },
-            { value: 'collapsed', label: '默认折叠' },
+            { value: 'expanded', label: i18n.settings.expanded },
+            { value: 'collapsed', label: i18n.settings.collapsed },
           ],
           onChange(v) {
             appearance.tools = v;
@@ -283,10 +284,10 @@ export function createSettings({
           },
         });
         s.append(
-          createSettingRow('主题模式', settingsThemeOpt.root),
+          createSettingRow(i18n.settings.theme, settingsThemeOpt.root),
           greetRow.root,
           thinkRow.root,
-          createSettingRow('工具执行详情', toolOpt.root),
+          createSettingRow(i18n.settings.toolDetails, toolOpt.root),
         );
         content.append(s);
       } else if (catId === 'models') {
@@ -311,9 +312,9 @@ export function createSettings({
     const fields = new Map();
     const onClick = () => appendBlankRow().focus();
     const add = mobile
-      ? createIconButton('plus', { label: '添加一行', onClick })
-      : createButton('添加一行', { icon: 'plus', onClick });
-    const root = createFormSection('自定义请求头', { actions: add });
+      ? createIconButton('plus', { label: i18n.providers.addRow, onClick })
+      : createButton(i18n.providers.addRow, { icon: 'plus', onClick });
+    const root = createFormSection(i18n.providers.headers, { actions: add });
 
     function appendBlankRow() {
       const header = { key: '', value: '' };
@@ -337,11 +338,11 @@ export function createSettings({
         row.append(field.root);
         return { input, setError: field.setError, fail: field.fail };
       }
-      const keyField = inputFor('key', '请求头名称', '名称，如 X-Title');
-      const valueField = inputFor('value', '请求头值', '值');
+      const keyField = inputFor('key', i18n.providers.headerName, i18n.providers.nameExample);
+      const valueField = inputFor('value', i18n.providers.headerValue, i18n.providers.value);
       fields.set(header, { key: keyField, value: valueField });
       row.append(createIconButton('trash', {
-        label: '移除请求头',
+        label: i18n.providers.removeHeader,
         onClick() {
           headers.splice(headers.indexOf(header), 1);
           fields.delete(header);
@@ -362,7 +363,7 @@ export function createSettings({
         const hasValue = Boolean(header.value.trim());
         if (hasKey === hasValue) continue;
         const missing = hasKey ? value : key;
-        missing.fail(hasKey ? '请输入值' : '请输入名称');
+        missing.fail(hasKey ? i18n.providers.valueRequired : i18n.providers.nameRequired);
         return false;
       }
       return true;
@@ -384,71 +385,71 @@ export function createSettings({
         secret = '';
         settingsModal.clearSubpages({ refreshRoot: true });
         await loadCatalog();
-        showToast(authMode === 'oauth' ? '服务商登录成功' : '已保存密钥，尚未验证额度与权限', 'success');
+        showToast(authMode === 'oauth' ? i18n.providers.connected : i18n.providers.keySaved, 'success');
       });
     }
     async function disconnect() {
       try {
         applyCatalog(await logout(provider.id));
         settingsModal.clearSubpages({ refreshRoot: true });
-        showToast('已移除本机保存的凭据', 'success');
-      } catch { showToast('移除凭据失败，请重新检查授权状态', 'error'); }
+        showToast(i18n.providers.removed, 'success');
+      } catch { showToast(i18n.providers.removeFailed, 'error'); }
     }
     settingsModal.pushSubpage({
       title: provider.name, layout: 'single', onBack, isDirty,
       render(container, ctx) {
-        const sAuth = createFormSection('连接配置');
-        const keyLabel = keyLabels[provider.id] || 'API Key';
+        const sAuth = createFormSection(i18n.providers.connection);
+        const keyLabel = keyLabels[provider.id] || i18n.providers.apiKey;
         if (provider.supports.length > 1) {
           const authSeg = createSegmented({
             value: authMode,
-            options: [ { value: 'oauth', label: 'OAuth 账号' }, { value: 'apikey', label: keyLabel } ],
+            options: [ { value: 'oauth', label: i18n.providers.oauthAccount }, { value: 'apikey', label: keyLabel } ],
             onChange(next) { authMode = next; secret = ''; ctx.rerender(); },
           });
-          sAuth.append(createSettingRow('认证方式', authSeg.root));
+          sAuth.append(createSettingRow(i18n.providers.authMethod, authSeg.root));
         }
         const permitted = !readOnly && window.isSecureContext;
         const mismatch = provider.removable && provider.authMode !== authMode;
         const canWrite = permitted && !mismatch;
         if (authMode === 'apikey' && provider.supports.includes('apikey')) {
-          const keyInput = createPasswordInput({ placeholder: provider.removable && !mismatch ? '已保存，输入新密钥可替换' : '输入密钥', value: secret });
+          const keyInput = createPasswordInput({ placeholder: provider.removable && !mismatch ? i18n.providers.replaceKey : i18n.providers.enterKey, value: secret });
           keyInput.input.autocomplete = 'off';
           keyInput.input.disabled = !canWrite;
           keyInput.input.oninput = () => { secret = keyInput.input.value.trim(); };
           sAuth.append(createSettingRow(keyLabel, keyInput.root, { fullWidth: true }));
-          sAuth.append(createSettingRow('分步登录', createButton('继续', {
+          sAuth.append(createSettingRow(i18n.providers.steps, createButton(i18n.login.continue, {
             disabled: !canWrite, onClick: startLogin,
-          }), { description: '适用于需要账号、区域等额外信息的服务商' }));
+          }), { description: i18n.providers.stepsHint }));
         } else if (authMode === 'oauth') {
           const connected = provider.authMode === 'oauth' && provider.removable;
-          sAuth.append(createSettingRow('OAuth 账号', createButton(connected ? '重新登录' : '前往授权', {
+          sAuth.append(createSettingRow(i18n.providers.oauthAccount, createButton(connected ? i18n.providers.relogin : i18n.providers.authorize, {
             variant: 'primary', disabled: !canWrite, onClick: startLogin,
           })));
         }
         if (provider.removable) {
           const oauth = provider.authMode === 'oauth';
-          const label = oauth ? '退出登录' : '移除密钥';
-          sAuth.append(createSettingRow(oauth ? '已登录 OAuth 账号' : '已保存的密钥', createButton(label, {
+          const label = oauth ? i18n.providers.logout : i18n.providers.removeKey;
+          sAuth.append(createSettingRow(oauth ? i18n.providers.loggedIn : i18n.providers.savedKey, createButton(label, {
             variant: 'destructive', disabled: !permitted, onClick: () => openConfirmDialog({
-              title: `${provider.name}：${label}？`, description: '移除本机保存的凭据，会影响共享此配置的应用，不会注销服务商账号。',
+              title: i18n.providers.confirmTitle(provider.name, label), description: i18n.providers.removeWarning,
               confirmLabel: label, onConfirm: disconnect,
             }),
           })));
         }
         if (!permitted || mismatch) {
-          sAuth.append(el('p', 't-caption', readOnly ? '当前为只读模式，无法提交凭据' : mismatch
-            ? '切换认证方式前，请先移除原凭据。' : '请通过 HTTPS 或本机访问。'));
+          sAuth.append(el('p', 't-caption', readOnly ? i18n.providers.readOnly : mismatch
+            ? i18n.providers.mismatch : i18n.providers.insecure));
         }
 
         const searchModels = createSearchInput({
-          placeholder: '搜索模型…',
+          placeholder: i18n.chat.searchModels,
           onChange(q) {
             modelQuery = q;
             renderModelRows();
           },
         });
         searchModels.input.value = modelQuery;
-        const sModels = createFormSection('对话模型', { actions: searchModels.root });
+        const sModels = createFormSection(i18n.providers.chatModels, { actions: searchModels.root });
         const headAnchor = sModels.firstElementChild;
 
         function renderModelRows() {
@@ -457,7 +458,7 @@ export function createSettings({
           const matched = provider.models.filter(m =>
             !q || `${m.name} ${m.id}`.toLowerCase().includes(q));
           if (!matched.length) {
-            sModels.append(createEmptyState({ title: q ? '无匹配模型' : '暂无可用对话模型' }));
+            sModels.append(createEmptyState({ title: q ? i18n.providers.noMatches : i18n.providers.noModels }));
             return;
           }
           for (const m of matched) {
@@ -470,7 +471,7 @@ export function createSettings({
 
         container.append(sAuth, sModels);
         if (!canWrite || authMode !== 'apikey') return;
-        const save = createButton('保存', { variant: 'submit', onClick: startLogin });
+        const save = createButton(i18n.prompts.save, { variant: 'submit', onClick: startLogin });
         setFormActions(container, { submit: save, isDirty });
       },
     });
@@ -509,15 +510,15 @@ export function createSettings({
       const modelChanged = () => modelSnapshot() !== initialModelSnapshot;
 
       settingsModal.pushSubpage({
-        title: source ? (source.name || source.id) : '添加模型',
+        title: source ? (source.name || source.id) : i18n.providers.addModel,
         layout: 'single',
         refreshParent: false,
         isDirty: modelChanged,
         render(container, ctx) {
-          const sInfo = createFormSection('模型信息');
+          const sInfo = createFormSection(i18n.models.info);
 
           const idInput = el('input', 'ui-input');
-          idInput.placeholder = '如 deepseek-r1';
+          idInput.placeholder = i18n.models.idExample;
           idInput.value = modelDraft.id;
           const idField = createField(idInput);
           idInput.oninput = () => {
@@ -526,13 +527,13 @@ export function createSettings({
           };
 
           const nameInput = el('input', 'ui-input');
-          nameInput.placeholder = '选填，默认使用模型 ID';
+          nameInput.placeholder = i18n.models.nameHint;
           nameInput.value = modelDraft.name;
           nameInput.oninput = () => { modelDraft.name = nameInput.value; };
 
           const ctxInput = el('input', 'ui-input');
           ctxInput.inputMode = 'numeric';
-          ctxInput.placeholder = '128000';
+          ctxInput.placeholder = i18n.models.contextExample;
           ctxInput.value = modelDraft.contextWindow ? String(modelDraft.contextWindow) : '';
           const ctxField = createField(ctxInput);
           ctxInput.oninput = () => {
@@ -542,7 +543,7 @@ export function createSettings({
 
           const maxTokInput = el('input', 'ui-input');
           maxTokInput.inputMode = 'numeric';
-          maxTokInput.placeholder = '8192';
+          maxTokInput.placeholder = i18n.models.outputExample;
           maxTokInput.value = modelDraft.maxTokens ? String(modelDraft.maxTokens) : '';
           const maxTokField = createField(maxTokInput);
           maxTokInput.oninput = () => {
@@ -551,31 +552,31 @@ export function createSettings({
           };
 
           sInfo.append(
-            createSettingRow('模型 ID', idField.root),
-            createSettingRow('显示名称', nameInput),
-            createSettingRow('上下文窗口', ctxField.root),
-            createSettingRow('最大输出', maxTokField.root),
+            createSettingRow(i18n.models.id, idField.root),
+            createSettingRow(i18n.settings.displayName, nameInput),
+            createSettingRow(i18n.models.contextWindow, ctxField.root),
+            createSettingRow(i18n.models.maxOutput, maxTokField.root),
           );
 
-          const sCap = createFormSection('模型能力');
-          const textRow = createSwitchRow('文本输入', { checked: true, disabled: true });
-          const imageRow = createSwitchRow('图片输入', {
+          const sCap = createFormSection(i18n.models.capabilities);
+          const textRow = createSwitchRow(i18n.models.textInput, { checked: true, disabled: true });
+          const imageRow = createSwitchRow(i18n.models.imageInput, {
             checked: Boolean(modelDraft.image),
             onChange(v) { modelDraft.image = v; },
           });
-          const thinkRow = createSwitchRow('思考推理', {
+          const thinkRow = createSwitchRow(i18n.models.reasoning, {
             checked: Boolean(modelDraft.thinking),
             onChange(v) { modelDraft.thinking = v; },
           });
           sCap.append(textRow.root, imageRow.root, thinkRow.root);
 
-          const sCost = createFormSection('计费单价（美元 / 百万 Token）');
+          const sCost = createFormSection(i18n.models.pricing);
           const costFields = {};
           for (const [key, label, ph] of [
-            ['input', '输入单价', '0'],
-            ['output', '输出单价', '0'],
-            ['cacheRead', '缓存读取', '0'],
-            ['cacheWrite', '缓存写入', '0'],
+            ['input', i18n.models.inputPrice, i18n.models.priceExample],
+            ['output', i18n.models.outputPrice, i18n.models.priceExample],
+            ['cacheRead', i18n.models.cacheRead, i18n.models.priceExample],
+            ['cacheWrite', i18n.models.cacheWrite, i18n.models.priceExample],
           ]) {
             const inp = el('input', 'ui-input');
             inp.inputMode = 'decimal';
@@ -592,33 +593,33 @@ export function createSettings({
           }
 
           const deleteModelBtn = source && models.length > 1
-            ? createButton('移除模型', {
+            ? createButton(i18n.models.removeModel, {
                 variant: 'destructive',
                 onClick: () => openConfirmDialog({
-                  title: `移除「${source.name || source.id}」？`,
-                  description: `将从 ${existing.name} 移除此模型。`,
-                  confirmLabel: '移除',
+                  title: i18n.models.removeTitle(source.name || source.id),
+                  description: i18n.models.removeDescription(existing.name),
+                  confirmLabel: i18n.models.remove,
                   onConfirm: unavailable,
                 }),
               })
             : null;
 
-          const saveModelBtn = createButton('保存', {
+          const saveModelBtn = createButton(i18n.prompts.save, {
             variant: 'submit',
             onClick() {
               const id = idInput.value.trim();
-              if (!id) return idField.fail('请输入模型 ID');
-              if (models.some(m => m !== source && m.id === id)) return idField.fail('模型 ID 已存在');
+              if (!id) return idField.fail(i18n.models.idRequired);
+              if (models.some(m => m !== source && m.id === id)) return idField.fail(i18n.models.duplicateId);
               const ctxRaw = ctxInput.value.trim();
               const ctxNum = ctxRaw ? Number(ctxRaw) : 128000;
               if (ctxRaw && (!Number.isInteger(ctxNum) || ctxNum <= 0)) {
-                ctxField.fail('请输入正整数');
+                ctxField.fail(i18n.models.positiveInteger);
                 return;
               }
               const maxRaw = maxTokInput.value.trim();
               const maxNum = maxRaw ? Number(maxRaw) : 8192;
               if (maxRaw && (!Number.isInteger(maxNum) || maxNum <= 0)) {
-                maxTokField.fail('请输入正整数');
+                maxTokField.fail(i18n.models.positiveInteger);
                 return;
               }
 
@@ -626,7 +627,7 @@ export function createSettings({
                 const raw = costFields[key].inp.value.trim();
                 const num = raw ? Number(raw) : 0;
                 if (raw && (!Number.isFinite(num) || num < 0)) {
-                  costFields[key].fld.fail('请输入非负数字');
+                  costFields[key].fld.fail(i18n.models.nonNegativeNumber);
                   return;
                 }
                 }
@@ -641,18 +642,18 @@ export function createSettings({
     }
 
     settingsModal.pushSubpage({
-      title: existing ? existing.name : '自定义兼容接口',
+      title: existing ? existing.name : i18n.custom.compatible,
       layout: 'single',
       isDirty,
       render(container, ctx) {
-        const sBase = createFormSection('基础信息');
+        const sBase = createFormSection(i18n.custom.basic);
         const nameInput = el('input', 'ui-input');
-        nameInput.placeholder = '例如 DeepSeek / Ollama';
+        nameInput.placeholder = i18n.custom.nameExample;
         nameInput.value = draft.name;
         nameInput.oninput = () => { draft.name = nameInput.value; };
 
         const protoSelect = createSelect({
-          label: '接口协议',
+          label: i18n.custom.protocol,
           value: draft.protocol || 'openai-completions',
           variant: 'filled',
           options: API_PROTOCOLS,
@@ -660,7 +661,7 @@ export function createSettings({
         });
 
         const urlInput = el('input', 'ui-input');
-        urlInput.placeholder = 'https://api.example.com/v1';
+        urlInput.placeholder = i18n.custom.endpointExample;
         urlInput.value = draft.baseUrl;
         const urlField = createField(urlInput);
         urlInput.oninput = () => {
@@ -668,16 +669,16 @@ export function createSettings({
           urlField.setError('');
         };
 
-        const keyInput = createPasswordInput({ placeholder: '输入 API Key（选填）', value: draft.apiKey });
+        const keyInput = createPasswordInput({ placeholder: i18n.custom.optionalKey, value: draft.apiKey });
         keyInput.input.disabled = true;
-        keyInput.input.placeholder = '此功能暂未接入';
+        keyInput.input.placeholder = i18n.custom.unavailable;
         keyInput.input.oninput = () => { draft.apiKey = keyInput.input.value; };
 
         sBase.append(
-          createSettingRow('服务商名称', nameInput),
-          createSettingRow('接口协议', protoSelect.root),
-          createSettingRow('接口地址', urlField.root, { fullWidth: true }),
-          createSettingRow('API Key', keyInput.root, { fullWidth: true }),
+          createSettingRow(i18n.custom.providerName, nameInput),
+          createSettingRow(i18n.custom.protocol, protoSelect.root),
+          createSettingRow(i18n.custom.endpoint, urlField.root, { fullWidth: true }),
+          createSettingRow(i18n.providers.apiKey, keyInput.root, { fullWidth: true }),
         );
         const headersSection = createHeadersSection(draft.headers);
 
@@ -687,7 +688,7 @@ export function createSettings({
         }
         function validateProvider() {
           if (!validEndpoint()) {
-            urlField.fail(draft.baseUrl.trim() ? '请输入以 http:// 或 https:// 开头的接口地址' : '请输入接口地址');
+            urlField.fail(draft.baseUrl.trim() ? i18n.custom.invalidEndpoint : i18n.custom.endpointRequired);
             return false;
           }
           return headersSection.validate();
@@ -697,8 +698,8 @@ export function createSettings({
           if (!existing && !validateProvider()) return;
           openModelEditorSubpage(model);
         }
-        const addModelBtn = createButton('添加模型', { icon: 'plus', onClick: () => editModel() });
-        const sList = createFormSection('模型列表', { actions: addModelBtn });
+        const addModelBtn = createButton(i18n.providers.addModel, { icon: 'plus', onClick: () => editModel() });
+        const sList = createFormSection(i18n.custom.list, { actions: addModelBtn });
         for (const m of models) {
           const sw = createSwitch({
             checked: switches.get(m) ?? m.enabled,
@@ -712,7 +713,7 @@ export function createSettings({
             m.name || m.id,
             [
               createIconButton('settings', {
-                label: `配置模型：${m.name || m.id}`,
+                label: i18n.custom.configureModel(m.name || m.id),
                 onClick: () => editModel(m),
               }),
               sw.root,
@@ -722,18 +723,18 @@ export function createSettings({
         }
 
         const deleteBtn = existing
-          ? createButton('删除服务商', {
+          ? createButton(i18n.custom.deleteProvider, {
               variant: 'destructive',
               onClick: () => openConfirmDialog({
-                title: `删除「${existing.name}」？`,
-                description: '删除后该服务商及其模型配置将从本地移除。',
-                confirmLabel: '删除',
+                title: i18n.custom.deleteTitle(existing.name),
+                description: i18n.custom.deleteWarning,
+                confirmLabel: i18n.chat.delete,
                 onConfirm: unavailable,
               }),
             })
           : null;
 
-        const saveBtn = createButton('保存', {
+        const saveBtn = createButton(i18n.prompts.save, {
           variant: 'submit',
           onClick() {
             if (!validateProvider()) return;
@@ -750,17 +751,17 @@ export function createSettings({
   function openAddProviderSubpage() {
     function providerRow(name, badges, onClick) {
       const choice = createSettingRow(name, iconEl('chevronRight'), { badges, onClick });
-      choice.ariaLabel = `配置 ${name}`;
+      choice.ariaLabel = i18n.custom.configure(name);
       return choice;
     }
 
     let query = '';
     settingsModal.pushSubpage({
-      title: '添加服务商',
+      title: i18n.custom.addProvider,
       layout: 'single',
       render(container) {
         const search = createSearchInput({
-          placeholder: '搜索服务商…',
+          placeholder: i18n.custom.search,
           onChange(q) {
             query = q;
             renderPickerList();
@@ -769,7 +770,7 @@ export function createSettings({
         search.input.value = query;
 
         const customRow = providerRow(
-          'Custom', ['OpenAI', 'Anthropic', 'Gemini'],
+          i18n.providers.custom, [i18n.providers.openai, i18n.providers.anthropic, i18n.providers.gemini],
           () => openCustomProviderSubpage(),
         );
 
@@ -785,13 +786,13 @@ export function createSettings({
           if (!matched.length) {
             if (q && 'custom'.includes(q)) return;
             container.append(createEmptyState({
-              title: available.length ? '未找到匹配服务商' : '暂无更多可添加的服务商',
+              title: available.length ? i18n.custom.noMatches : i18n.custom.empty,
             }));
             return;
           }
 
           for (const p of matched) {
-            const badges = (p.supports || []).map(m => m === 'oauth' ? 'OAuth' : keyLabels[p.id] || 'API Key');
+            const badges = (p.supports || []).map(m => m === 'oauth' ? i18n.providers.oauth : keyLabels[p.id] || i18n.providers.apiKey);
             container.append(providerRow(p.name, badges, () =>
               openOfficialProviderSubpage(p.id, {
                 onBack: renderPickerList,
@@ -810,7 +811,7 @@ export function createSettings({
     syncModel();
 
     if (!providersState.length) {
-      content.append(loadError ? createButton('重新加载服务商', { onClick: loadCatalog }) : el('p', 't-caption', '正在读取服务商…'));
+      content.append(loadError ? createButton(i18n.custom.reload, { onClick: loadCatalog }) : el('p', 't-caption', i18n.custom.loading));
       return;
     }
     const connectedProviders = providersState.filter(p => p.connected || p.removable);
@@ -820,9 +821,9 @@ export function createSettings({
       try {
         applyCatalog(await saveDefault({ provider, id }));
         if (settingsModal.getActive() === 'models') settingsModal.refresh();
-        showToast('已设置新对话的默认模型', 'success');
+        showToast(i18n.custom.defaultSaved, 'success');
       } catch {
-        showToast('默认模型保存失败', 'error');
+        showToast(i18n.custom.defaultFailed, 'error');
         await loadCatalog();
       }
     }
@@ -831,13 +832,13 @@ export function createSettings({
       defaultModelState.provider = '';
       defaultModelState.model = '';
     }
-    const s1 = createFormSection('默认模型');
+    const s1 = createFormSection(i18n.settings.defaultModel);
     const defProvider = createSelect({
       value: defaultModelState.provider,
       options: selectable.length
-        ? [...(!defaultModelState.provider ? [{ value: '', label: '选择服务商' }] : []),
+        ? [...(!defaultModelState.provider ? [{ value: '', label: i18n.custom.chooseProvider }] : []),
           ...selectable.map(p => ({ value: p.id, label: p.name }))]
-        : [{ value: '', label: '暂无已连接的服务商' }],
+        : [{ value: '', label: i18n.custom.noConnected }],
       onChange(next) {
         if (!next || next === defaultModelState.provider) return;
         defaultModelState.provider = next;
@@ -847,7 +848,7 @@ export function createSettings({
       },
     });
     defProvider.root.disabled = readOnly || !selectable.length;
-    const providerRow = createSettingRow('默认服务商', defProvider.root);
+    const providerRow = createSettingRow(i18n.settings.defaultProvider, defProvider.root);
     s1.append(providerRow);
 
     let modelRow;
@@ -861,14 +862,14 @@ export function createSettings({
       }
       const defModel = createSelect({
         value: defaultModelState.model,
-        options: providerModels.length ? providerModels : [{ value: '', label: '暂无可用模型' }],
+        options: providerModels.length ? providerModels : [{ value: '', label: i18n.custom.noModels }],
         onChange(next) {
           defaultModelState.model = next;
           persistDefault();
         },
       });
       defModel.root.disabled = readOnly || !providerModels.length;
-      modelRow = createSettingRow('默认模型', defModel.root);
+      modelRow = createSettingRow(i18n.settings.defaultModel, defModel.root);
       providerRow.after(modelRow);
     }
     syncDefaultModel();
@@ -882,13 +883,13 @@ export function createSettings({
     });
     defThinking.root.classList.add('xs-default-thinking');
     s1.append(
-      createSettingRow('默认思考等级', defThinking.root),
-      createSettingRow(systemPromptEntry.title, createButton('编辑', {
+      createSettingRow(i18n.settings.defaultThinking, defThinking.root),
+      createSettingRow(systemPromptEntry.title, createButton(i18n.custom.edit, {
         onClick: () => openPromptPage(settingsModal, systemPrompt),
       })),
     );
 
-    const sCompact = createFormSection('上下文压缩');
+    const sCompact = createFormSection(i18n.settings.compression);
     function tokenRow(label, key) {
       const input = el('input', 'ui-input');
       input.inputMode = 'numeric';
@@ -897,7 +898,7 @@ export function createSettings({
         const n = Number(input.value.trim());
         if (!Number.isInteger(n) || n <= 0) {
           input.value = String(compactionState[key]);
-          showToast(`${label} 需为正整数，已恢复原值`, 'error');
+          showToast(i18n.custom.restored(label), 'error');
           return;
         }
         input.value = String(n);
@@ -907,11 +908,11 @@ export function createSettings({
       };
       return createSettingRow(label, input);
     }
-    const tokenRows = [tokenRow('预留 Token', 'reserveTokens'), tokenRow('保留最近 Token', 'keepRecentTokens')];
+    const tokenRows = [tokenRow(i18n.settings.reserveTokens, 'reserveTokens'), tokenRow(i18n.settings.keepTokens, 'keepRecentTokens')];
     function syncTokenRows() {
       for (const row of tokenRows) row.hidden = !compactionState.enabled;
     }
-    const compactToggle = createSwitchRow('自动压缩', {
+    const compactToggle = createSwitchRow(i18n.settings.autoCompress, {
       checked: compactionState.enabled,
       onChange(v) {
         compactionState.enabled = v;
@@ -922,24 +923,24 @@ export function createSettings({
     syncTokenRows();
 
     const addProvider = mobile
-      ? createIconButton('plus', { label: '添加服务商', onClick: openAddProviderSubpage })
-      : createButton('添加服务商', { icon: 'plus', onClick: openAddProviderSubpage });
-    const s2 = createFormSection('服务商', { actions: addProvider });
+      ? createIconButton('plus', { label: i18n.custom.addProvider, onClick: openAddProviderSubpage })
+      : createButton(i18n.custom.addProvider, { icon: 'plus', onClick: openAddProviderSubpage });
+    const s2 = createFormSection(i18n.settings.provider, { actions: addProvider });
     if (connectedProviders.length) {
       for (const p of connectedProviders) {
         s2.append(createSettingRow(
           p.name,
-          createButton('管理', {
+          createButton(i18n.chat.manage, {
             onClick() {
               if (p.custom) openCustomProviderSubpage(p);
               else openOfficialProviderSubpage(p.id);
             },
           }),
-          { description: `${enabledModels(p).length} 个模型` },
+          { description: i18n.custom.modelCount(enabledModels(p).length) },
         ));
       }
     } else {
-      s2.append(createEmptyState({ icon: 'cpu', title: '尚未添加服务商' }));
+      s2.append(createEmptyState({ icon: 'cpu', title: i18n.custom.none }));
     }
     content.append(s1, sCompact, s2);
   }
@@ -963,50 +964,50 @@ export function createSettings({
       fields.push({ input, field, key, values, min });
       return createSettingRow(label, field.root);
     }
-    const sBudget = createFormSection('思考预算（Token）');
-    for (const [key, label] of [['minimal', '极低'], ['low', '低'], ['medium', '中'], ['high', '高']]) {
+    const sBudget = createFormSection(i18n.settings.thinkingBudget);
+    for (const [key, label] of [['minimal', i18n.settings.minimal], ['low', i18n.chat.low], ['medium', i18n.chat.medium], ['high', i18n.chat.high]]) {
       sBudget.append(integerRow(label, key, { group: 'budgets', min: 1 }));
     }
 
-    const sConn = createFormSection('连接与缓存');
+    const sConn = createFormSection(i18n.settings.connection);
     const transportSeg = createSegmented({
       value: draft.transport,
       options: [
-        { value: 'auto', label: '自动' },
-        { value: 'sse', label: 'SSE' },
-        { value: 'websocket', label: 'WebSocket' },
+        { value: 'auto', label: i18n.chat.auto },
+        { value: 'sse', label: i18n.advanced.sse },
+        { value: 'websocket', label: i18n.advanced.webSocket },
       ],
       onChange(v) { draft.transport = v; },
     });
     const cacheSeg = createSegmented({
       value: draft.cacheWarming,
       options: [
-        { value: 'off', label: '关闭' },
-        { value: 'streaming', label: '流式' },
-        { value: 'idle', label: '空闲' },
+        { value: 'off', label: i18n.chat.close },
+        { value: 'streaming', label: i18n.advanced.stream },
+        { value: 'idle', label: i18n.advanced.idle },
       ],
       onChange(v) { draft.cacheWarming = v; },
     });
     sConn.append(
-      createSettingRow('传输方式', transportSeg.root),
-      createSettingRow('缓存预热', cacheSeg.root),
+      createSettingRow(i18n.settings.transport, transportSeg.root),
+      createSettingRow(i18n.settings.warmup, cacheSeg.root),
     );
 
-    const sRetry = createFormSection('重试与超时');
-    const retryRow = createSwitchRow('自动重试', {
+    const sRetry = createFormSection(i18n.settings.retryTimeout);
+    const retryRow = createSwitchRow(i18n.settings.autoRetry, {
       checked: draft.retryEnabled,
       onChange(v) { draft.retryEnabled = v; },
     });
     sRetry.append(
       retryRow.root,
-      integerRow('最大重试次数', 'maxRetries'),
-      integerRow('重试间隔 (ms)', 'baseDelayMs'),
-      integerRow('空闲超时 (ms)', 'httpIdleTimeoutMs'),
+      integerRow(i18n.settings.retries, 'maxRetries'),
+      integerRow(i18n.settings.retryDelay, 'baseDelayMs'),
+      integerRow(i18n.settings.idleTimeout, 'httpIdleTimeoutMs'),
     );
 
     const snapshot = state => JSON.stringify(state, (_, value) => typeof value === 'number' ? String(value) : value);
     rootDirty = () => snapshot(draft) !== snapshot(advancedState);
-    const resetBtn = createButton('恢复默认', {
+    const resetBtn = createButton(i18n.advanced.reset, {
       onClick() {
         Object.assign(draft, structuredClone(defaults));
         transportSeg.setValue(draft.transport);
@@ -1019,13 +1020,13 @@ export function createSettings({
         syncActions();
       },
     });
-    const saveBtn = createButton('保存', {
+    const saveBtn = createButton(i18n.prompts.save, {
       variant: 'submit',
       onClick() {
         for (const { input, field, min } of fields) {
           const n = Number(input.value);
           if (!input.value.trim() || !Number.isInteger(n) || n < min) {
-            field.fail(min ? '请输入正整数' : '请输入非负整数');
+            field.fail(min ? i18n.models.positiveInteger : i18n.advanced.nonNegativeInteger);
             return;
           }
         }
