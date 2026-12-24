@@ -408,9 +408,8 @@ export function createSettings({
           });
           sAuth.append(createSettingRow(i18n.providers.authMethod, authSeg.root));
         }
-        const permitted = !readOnly && window.isSecureContext;
         const mismatch = provider.removable && provider.authMode !== authMode;
-        const canWrite = permitted && !mismatch;
+        const canWrite = !readOnly && !mismatch;
         if (authMode === 'apikey' && provider.supports.includes('apikey')) {
           const keyInput = createPasswordInput({ placeholder: provider.removable && !mismatch ? i18n.providers.replaceKey : i18n.providers.enterKey, value: secret });
           keyInput.input.autocomplete = 'off';
@@ -427,7 +426,7 @@ export function createSettings({
           const oauth = provider.authMode === 'oauth';
           const label = oauth ? i18n.providers.logout : i18n.providers.removeKey;
           sAuth.append(createSettingRow(oauth ? i18n.providers.loggedIn : i18n.providers.savedKey, createButton(label, {
-            variant: 'destructive', disabled: !permitted, onClick: () => openConfirmDialog({
+            variant: 'destructive', disabled: readOnly, onClick: () => openConfirmDialog({
               title: i18n.providers.confirmTitle(provider.name, label), description: i18n.providers.removeWarning,
               confirmLabel: label, onConfirm: disconnect,
             }),
