@@ -38,7 +38,7 @@ test(fixture.localRuntime, { timeout: 30000 }, async t => {
   Object.assign(process.env, {
     HOME: outside, USERPROFILE: outside, TMPDIR: outside, TEMP: outside, TMP: outside,
     PI_CODING_AGENT_DIR: globalDir, PI_CODING_AGENT_SESSION_DIR: outside, PI_PACKAGE_DIR: outside,
-    OPENAI_API_KEY: 'fixture-local-environment',
+    OPENAI_API_KEY: marker, DEEPSEEK_API_KEY: marker, ANTHROPIC_AUTH_TOKEN: marker,
   });
   const { root, cwd, requests } = await setupModel(t);
   const dir = join(root, 'agent');
@@ -49,10 +49,18 @@ test(fixture.localRuntime, { timeout: 30000 }, async t => {
   assert.equal(process.env.PI_CODING_AGENT_SESSION_DIR, join(dir, 'sessions'));
   const { getCatalog, setProviderKey, createChat, setDefaultModel } = await import('./index.js');
   const catalog = await getCatalog(cwd);
-  assert.equal(catalog.providers.find(p => p.id === 'deepseek').removable, false);
-  assert.equal(catalog.providers.find(p => p.id === 'openai').connected, true);
+  for (const id of ['deepseek', 'openai', 'anthropic']) {
+    const provider = catalog.providers.find(p => p.id === id);
+    assert.equal(provider.connected, false);
+    assert.equal(provider.removable, false);
+    assert.ok(provider.models.every(m => !m.enabled));
+  }
   await setProviderKey('deepseek', 'fixture-local-key');
   assert.match(await readFile(join(dir, 'auth.json'), 'utf8'), /fixture-local-key/);
+  const deepseek = async () => (await getCatalog(cwd)).providers.find(p => p.id === 'deepseek');
+  assert.equal((await deepseek()).connected, true);
+  await setProviderKey('deepseek', null);
+  assert.equal((await deepseek()).connected, false);
   const chat = await createChat(cwd);
   try { await chat.send(fixture.first); } finally { await chat.close(); }
   assert.ok(!JSON.stringify(requests).includes(marker));

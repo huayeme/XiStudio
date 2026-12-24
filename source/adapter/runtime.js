@@ -5,6 +5,12 @@ import { projectRoot } from '../project.js';
 import { i18n } from '../interface/i18n/index.js';
 
 const sdkName = '@earendil-works/pi-coding-agent';
+const inherited = new Set([
+  'PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'SHELL', 'USER', 'USERNAME', 'LOGNAME', 'PWD',
+  'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH', 'LANG', 'LANGUAGE', 'TZ', 'TERM', 'COLORTERM', 'NO_COLOR',
+  'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY',
+  'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'PI_OFFLINE', 'PI_SKIP_VERSION_CHECK', 'PI_TELEMETRY',
+]);
 let runtime;
 
 async function localPath(path, directory = true) {
@@ -37,6 +43,9 @@ async function initialize(root) {
   }
   for (const name of ['auth.json', 'settings.json', 'models.json', 'models-store.json', 'mcp.json', 'mcp-auth.json']) {
     await localPath(join(agentDir, name), false);
+  }
+  for (const name of Object.keys(process.env)) {
+    if (!inherited.has(name.toUpperCase()) && !name.startsWith('LC_')) delete process.env[name];
   }
   Object.assign(process.env, {
     PI_CODING_AGENT_DIR: agentDir,
