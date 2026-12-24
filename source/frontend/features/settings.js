@@ -554,8 +554,8 @@ export function createSettings({
           );
           headersSection = createHeadersSection(draft.headers);
         }
-        if (disconnectBtn && !(oauth && authorized)) {
-          sAuth.append(createSettingRow(authorized ? i18n.providers.loggedIn : i18n.providers.current, disconnectBtn));
+        if (disconnectBtn && authorized && !oauth) {
+          sAuth.append(createSettingRow(i18n.providers.loggedIn, disconnectBtn));
         }
 
         const searchModels = createSearchInput({
@@ -593,7 +593,11 @@ export function createSettings({
         if (sAuth.children.length > 1) container.append(sAuth);
         if (headersSection) container.append(headersSection.root);
         container.append(sModels);
-        if (readOnly || mismatch || (oauth && !authorized)) return;
+        const left = authorized ? null : disconnectBtn;
+        if (readOnly || mismatch || (oauth && !authorized)) {
+          if (left) setFormActions(container, { left });
+          return;
+        }
         const save = createButton(i18n.prompts.save, {
           variant: 'submit',
           onClick() {
@@ -619,7 +623,10 @@ export function createSettings({
             });
           },
         });
-        const sync = setFormActions(container, { submit: save, isDirty: () => !busy && isDirty() });
+        const sync = setFormActions(container, {
+          left, submit: save, isDirty: () => !busy && isDirty(),
+          syncSecondary() { if (left) left.disabled = busy; },
+        });
       },
     });
   }

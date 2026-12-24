@@ -348,7 +348,6 @@ export default {
     disconnect: '断开连接',
     keep: '保留授权',
     loggedIn: '当前 OAuth 授权',
-    current: '当前连接',
     oauthLabel: 'OAuth 授权',
     revokeTitle: name => `取消 ${name} 的授权？`,
     disconnectTitle: name => `断开与 ${name} 的连接？`,
