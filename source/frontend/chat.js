@@ -27,8 +27,8 @@ export const list = async () => (await request('chats')).json();
 export const historyOf = async id => (await request('chat?id=' + encodeURIComponent(id))).json();
 export const stop = async id => (await request('stop', { id })).json();
 
-export async function send(id, text, model, onId, onDelta) {
-  const response = await request('send', { id, text, model });
+export async function send(id, text, model, initialPrompt, onId, onDelta) {
+  const response = await request('send', { id, text, model, initialPrompt });
   return readStream(response, event => {
     if (event.type === 'chat') onId(event.id);
     if (event.type === 'delta') onDelta(event.text);

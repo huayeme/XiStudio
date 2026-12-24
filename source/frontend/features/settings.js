@@ -202,7 +202,6 @@ export function createSettings({
       hint: choice ? '' : selection ? i18n.errors.modelUnavailable : i18n.chat.chooseBeforeSend };
   }
 
-  const systemPrompt = { enabled: true, body: '' };
   const compactionState = {
     enabled: true,
     reserveTokens: 16384,
@@ -1062,7 +1061,7 @@ export function createSettings({
     s1.append(
       createSettingRow(i18n.settings.defaultThinking, defThinking.root),
       createSettingRow(systemPromptEntry.title, createButton(i18n.custom.edit, {
-        onClick: () => openPromptPage(settingsModal, systemPrompt, 'system'),
+        onClick: () => openPromptPage(settingsModal, 'system'),
       })),
     );
 
@@ -1241,7 +1240,7 @@ export function createSettings({
     document.body.addEventListener('keydown', onSettingsKey);
     settingsModal.root.focus({ preventScroll: true });
     if (page === archiveEntry.page) showHistory();
-    else if (page === systemPromptEntry.page) openPromptPage(settingsModal, systemPrompt, 'system');
+    else if (page === systemPromptEntry.page) openPromptPage(settingsModal, 'system');
     else if (page) workspaces.open(page, settingsModal);
     return true;
   };

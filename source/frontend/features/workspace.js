@@ -87,7 +87,6 @@ function directoryKey(dir) {
 export function createWorkspaceStore() {
   const current = {
     name: i18n.app.name, dir: '', sessions: [], policy: 'block',
-    prompt: { enabled: true, body: '' },
     resources: [], packages: [],
   };
   const favorites = new Map();
@@ -164,7 +163,7 @@ export function createWorkspaceStore() {
     if (page === 'switch') {
       modal.pushSubpage({ title: i18n.workspace.switchWorkspace, render: renderSwitcher });
     } else if (page === 'prompt') {
-      openPromptPage(modal, ws.prompt, 'project');
+      openPromptPage(modal, 'project');
     } else if (page === 'resources') {
       modal.pushSubpage({
         title: i18n.workspace.extensions,

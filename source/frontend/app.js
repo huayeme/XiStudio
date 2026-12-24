@@ -89,7 +89,8 @@ export function mountApp(app, layout, compact, preferences) {
       });
       renderSessions();
       const saved = sessions.find(item => item.id === sessionStorage.getItem(selectionKey));
-      if (saved && activeSession.mode === 'empty' && !activeSession.messageDraft) selectSession(saved);
+      const blank = activeSession.mode === 'empty' && !activeSession.messageDraft && !activeSession.initialPrompt;
+      if (saved && blank && !document.querySelector('.ui-backdrop')) selectSession(saved);
       else if (activeSession.id) remember();
     } catch (error) { showToast(chats.errorText(error), 'error'); }
   }
@@ -143,7 +144,8 @@ export function mountApp(app, layout, compact, preferences) {
     renderAppFrame();
     if (!mobile) chatFoot.querySelector('textarea')?.focus({ preventScroll: true });
     try {
-      const result = await chats.send(item.id ?? null, question, choice.ref, id => {
+      const result = await chats.send(item.id ?? null, question, choice.ref, item.initialPrompt, id => {
+        delete item.initialPrompt;
         item.id = id;
         item.accepted = true;
         if (item === activeSession) remember();
@@ -309,8 +311,8 @@ export function mountApp(app, layout, compact, preferences) {
         { items: [
           { value: 'rename', label: i18n.chat.rename, icon: 'edit' },
           { value: 'star', label: item.starred ? i18n.chat.unfavorite : i18n.chat.favorite, icon: 'star' },
+          { value: 'settings', label: i18n.chat.settings, icon: 'settings' },
           ...mobile ? [] : [
-            { value: 'settings', label: i18n.chat.settings, icon: 'settings' },
             { value: 'compact', label: i18n.chat.compact, icon: 'minimize' },
           ],
         ] },
@@ -323,7 +325,7 @@ export function mountApp(app, layout, compact, preferences) {
       onSelect(option) {
         const { value } = option;
         if (value === 'rename') return queueMicrotask(() => renameSession(item, title));
-        if (value === 'settings') return openSessionSettings(item, confirmDiscardChanges);
+        if (value === 'settings') return openSessionSettings(item, confirmDiscardChanges, mobile);
         if (value === 'compact') return unavailable();
         if (value === 'delete') return deleteSessions([item]);
         if (value === 'archive') return unavailable();
@@ -463,7 +465,11 @@ export function mountApp(app, layout, compact, preferences) {
   });
   globalSearchBtn.setAttribute('aria-haspopup', 'dialog');
   globalSearchBtn.setAttribute('aria-keyshortcuts', 'Control+K Meta+K');
-  chatTopRight.append(globalSearchBtn);
+  const firstPrompt = createIconButton('settings', {
+    label: i18n.prompts.session,
+    onClick: () => openSessionSettings(activeSession, confirmDiscardChanges, mobile),
+  });
+  chatTopRight.append(firstPrompt, globalSearchBtn);
 
   chatTop.append(chatTopLeft, chatTopRight);
 
@@ -826,6 +832,7 @@ export function mountApp(app, layout, compact, preferences) {
     chatFoot.replaceChildren(quoteBar);
     syncQuote();
 
+    firstPrompt.hidden = mode !== 'empty';
     if (mode === 'empty') {
       setSessionTitle(chatTitle, i18n.chat.newTitle);
       chatBody.className = 'xs-chat-body empty-mode';

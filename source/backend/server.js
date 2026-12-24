@@ -6,6 +6,7 @@ import { projectRoot } from '../project.js';
 import { loadConfig } from './config.js';
 import { openPreferences } from './preferences.js';
 import { openDatabase } from './database.js';
+import { createPrompts, validPrompt } from './prompts.js';
 import { createVoice } from './voice.js';
 import { createAccess } from './access.js';
 import { body, json } from './http.js';
@@ -77,6 +78,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     }
     if (await access.handle(req, res, pathname)) return;
     if (req.method === 'GET' && !pathname.startsWith('/api/')) return serveFile(pathname, res);
+    if (pathname === '/api/prompt') return prompts.handle(req, res, searchParams);
     if (pathname === '/api/voice') return voice.settings(req, res);
     if (pathname === '/api/settings' || pathname === '/api/avatar') return preferences(req, res, pathname);
     if (req.method === 'GET' && pathname === '/api/models') {
@@ -111,10 +113,11 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     if (req.method !== 'POST' || !['/api/send', '/api/stop'].includes(pathname)) {
       return json(res, 404, { code: 'NOT_FOUND' });
     }
-    const { id, text, model } = await body(req) ?? {};
+    const { id, text, model, initialPrompt } = await body(req) ?? {};
     const send = pathname === '/api/send';
     const validId = (send && id === null) || (typeof id === 'string' && id.length > 0);
-    if (!validId || (send && (typeof text !== 'string' || !text.trim()))) {
+    const invalidPrompt = initialPrompt !== undefined && (!send || id !== null || !validPrompt(initialPrompt));
+    if (invalidPrompt || !validId || (send && (typeof text !== 'string' || !text.trim()))) {
       return json(res, 400, { code: 'INVALID_INPUT' });
     }
     if (send) await checkModel(model);
@@ -125,6 +128,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
         return json(res, 200, { id, busy: chat.busy });
       }
       if (chat.busy) return json(res, 409, { code: 'BUSY' });
+      const instructions = prompts.forSend(chat.id, initialPrompt);
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' });
       const push = event => {
         if (!res.destroyed) res.write(JSON.stringify(event) + '\n');
@@ -132,7 +136,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       push({ type: 'chat', id: chat.id });
       running.set(chat.id, { id: chat.id, title: text.slice(0, 64), updatedAt: Date.now() });
       try {
-        const status = await chat.send(text, delta => push({ type: 'delta', text: delta }), model);
+        const status = await chat.send(text, delta => push({ type: 'delta', text: delta }), model, instructions);
         push({ type: 'end', status, model: chat.model, messages: chat.history() });
       } finally { running.delete(chat.id); }
       res.end();
@@ -152,9 +156,11 @@ export async function createSite({ defaultWorkspace, dataDir }) {
   });
   const preferences = await openPreferences(dataDir);
   const database = await openDatabase(dataDir);
-  let access, voice;
+  let access, voice, prompts;
   try {
     access = createAccess(database);
+    prompts = createPrompts(database, workspace, async id =>
+      running.has(id) || (await listChats(workspace)).some(chat => chat.id === id));
     voice = createVoice(database);
     voice.attach(server, (req, socket) => !!req.headers.origin && allowedRequest(req) && access.authorizeVoice(req, socket));
   } catch (error) {

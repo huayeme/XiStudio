@@ -46,11 +46,20 @@ export class ProviderAuthError extends Error {}
 
 async function connect(cwd, manager) {
   const settingsManager = settingsFor(cwd);
+  let instructions;
   const resourceLoader = new DefaultResourceLoader({
     cwd, agentDir, settingsManager,
     noContextFiles: true,
     systemPrompt: '',
     appendSystemPrompt: [],
+    extensionFactories: [pi => {
+      pi.on('before_agent_start', ({ systemPromptOptions }) => {
+        if (!instructions) return;
+        if (instructions.system) systemPromptOptions.customPrompt = instructions.system;
+        const extra = [instructions.project, instructions.session].filter(Boolean);
+        if (extra.length) systemPromptOptions.appendSystemPrompt = extra.join('\n\n');
+      });
+    }],
   });
   await resourceLoader.reload();
   const { session } = await createAgentSession({ cwd, agentDir, sessionManager: manager, settingsManager, resourceLoader });
@@ -60,7 +69,8 @@ async function connect(cwd, manager) {
     get model() { return ref(session.model); },
     get busy() { return run !== null || !session.isIdle; },
     history: () => messages(manager),
-    async send(text, onDelta, selection) {
+    async send(text, onDelta, selection, prompts) {
+      instructions = prompts;
       run = 'sending';
       let reason, rejected, unsubscribe, earlyAbort;
       try {
@@ -91,6 +101,7 @@ async function connect(cwd, manager) {
         if (run === 'stopping' || reason === 'aborted') return 'stopped';
         return reason === 'length' ? 'truncated' : 'done';
       } finally {
+        instructions = undefined;
         run = null;
         unsubscribe?.();
       }

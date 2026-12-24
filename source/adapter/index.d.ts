@@ -10,12 +10,14 @@ export interface ChatMessage {
   timestamp: number;
 }
 
+export interface ChatInstructions { system?: string; project?: string; session?: string }
+
 export interface Chat {
   readonly id: string;
   readonly busy: boolean;
   readonly model: ModelRef | null;
   history(): ChatMessage[];
-  send(text: string, onDelta?: (text: string) => void, model?: ModelRef | null): Promise<'done' | 'stopped' | 'truncated'>;
+  send(text: string, onDelta?: (text: string) => void, model?: ModelRef | null, instructions?: ChatInstructions): Promise<'done' | 'stopped' | 'truncated'>;
   stop(): Promise<void>;
   close(): Promise<void>;
 }

@@ -72,15 +72,19 @@ function handle(instance, key) {
       try { return instance.history(); }
       catch { throw new ChatError('ENGINE_FAILED', 'history'); }
     },
-    async send(text, onDelta = () => {}, model = null) {
+    async send(text, onDelta = () => {}, model = null, instructions = {}) {
       check('send');
       if (instance.busy) throw new ChatError('BUSY', 'send');
+      if (!instructions || typeof instructions !== 'object' || Array.isArray(instructions) ||
+          Object.entries(instructions).some(([name, value]) => !['system', 'project', 'session'].includes(name) || typeof value !== 'string')) {
+        throw new ChatError('INVALID_INPUT', 'send');
+      }
       if (typeof text !== 'string' || !text.trim() || typeof onDelta !== 'function' || (model !== null && !validModel(model))) {
         throw new ChatError('INVALID_INPUT', 'send');
       }
       return invoke('send', () => instance.send(text, delta => {
         try { onDelta(delta); } catch { onDelta = () => {}; }
-      }, model));
+      }, model, instructions));
     },
     async stop() {
       check('stop');
