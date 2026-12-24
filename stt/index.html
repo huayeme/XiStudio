@@ -10,6 +10,9 @@
 <small>STT LAB　/　Vercel AI SDK　/　gpt-transcribe</small>
 <h1>语音转文字</h1>
 <section>
+<label id="credentials" hidden>OpenAI API Key
+<input id="key" type="password" placeholder="仅本页临时使用，直连 OpenAI" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin:6px 0 18px;padding:12px;border-radius:9px;border:1px solid #d7e1dd;font-size:16px">
+</label>
 <div><button id="record">开始录音</button><button id="choose">选择音频</button></div>
 <input type="file" hidden accept=".webm,.mp4,.mp3,.m4a,.flac,.mpeg,.mpga,.wav,.ogg">
 <textarea aria-label="转写结果" placeholder="转写结果会追加到这里，可直接编辑。"></textarea>
@@ -18,8 +21,12 @@
 <p>停止录音或选择文件后，音频将发往 OpenAI 转写，按 API 用量计费。本地不保存录音。单次录音最长 2 分钟，文件上限 25 MB。</p>
 </main>
 <script type="module">
+const key = document.querySelector('#key');
+const direct = typeof stt !== 'undefined';
+key.parentElement.hidden = !direct;
+window.addEventListener('pagehide', () => { key.value = ''; });
 const [record,choose,copy] = document.querySelectorAll('button');
-const file = document.querySelector('input'), text = document.querySelector('textarea'), status = document.querySelector('output');
+const file = document.querySelector('input[type=file]'), text = document.querySelector('textarea'), status = document.querySelector('output');
 let recorder, timer;
 function reset(message) {
   clearInterval(timer);
@@ -30,22 +37,32 @@ function reset(message) {
   record.disabled = choose.disabled = false;
   status.value = message;
 }
+function ready() {
+  if (key.parentElement.hidden || key.value.trim()) return true;
+  status.value = '请先填写 API Key';
+  key.focus();
+  return false;
+}
+async function recognize(blob, ext) {
+  if (direct) return stt.recognize(blob, key.value.trim());
+  const response = await fetch('/transcribe', { method: 'POST', headers: { 'X-Audio-Format': ext }, body: blob });
+  return response.json();
+}
 async function upload(blob, ext) {
   if (!blob.size || blob.size > 25000000) return reset('音频为空或超过 25 MB');
   record.disabled = choose.disabled = true;
   status.value = '正在转写…';
   const start = performance.now();
   try {
-    const response = await fetch('/transcribe', { method: 'POST', headers: { 'X-Audio-Format': ext }, body: blob });
-    const result = await response.json();
-    if (!response.ok) return reset(result.error || '转写失败');
+    const result = await recognize(blob, ext);
+    if (result.error) return reset(result.error);
     if (!result.text.trim()) return reset('没有识别到语音');
     text.value += (text.value ? '\n' : '') + result.text;
     text.scrollTop = text.scrollHeight;
     reset(`转写完成 · ${((performance.now()-start)/1000).toFixed(1)} 秒`);
-  } catch { reset('无法连接本地服务'); }
+  } catch { reset('转写失败，请检查网络和音频'); }
 }
-choose.onclick = () => file.click();
+choose.onclick = () => ready() && file.click();
 file.onchange = () => {
   const audio = file.files[0];
   file.value = '';
@@ -57,6 +74,7 @@ record.onclick = async () => {
     if (recorder.state === 'recording') recorder.stop();
     return;
   }
+  if (!ready()) return;
   record.disabled = choose.disabled = true;
   status.value = '等待麦克风授权…';
   let stream;
