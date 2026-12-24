@@ -156,7 +156,7 @@ export function mountApp(app, layout, compact) {
         turn.answer += delta;
         if (item !== activeSession) return;
         const atBottom = chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight < 48;
-        chatBody.querySelector('.xs-msg-ai:last-child p').textContent = turn.answer;
+        chatBody.querySelector('.xs-msg-ai:last-child p').firstChild.data = turn.answer;
         if (atBottom) chatBody.scrollTop = chatBody.scrollHeight;
       });
       item.model = result.model;
@@ -409,17 +409,38 @@ export function mountApp(app, layout, compact) {
   }
   renderSessions();
 
+  function confirmLogout() {
+    const fromSidebar = !settingsModal.root.isConnected;
+    const clearDialog = () => { if (fromSidebar) sidebar.setConfirmDialog?.(null); };
+    const dialog = openConfirmDialog({
+      title: i18n.security.logoutTitle,
+      description: i18n.security.logoutText,
+      confirmLabel: i18n.security.logout,
+      tone: 'danger',
+      onCancel: clearDialog,
+      onConfirm() {
+        clearDialog();
+        unavailable();
+      },
+    });
+    if (fromSidebar) sidebar.setConfirmDialog?.(dialog);
+  }
+
   const sideFoot = el('div', 'xs-side-foot');
   const sideAvatar = el('span', 'xs-avatar');
   sideAvatar.setAttribute('aria-hidden', 'true');
   const sideUser = el('span', 'xs-side-user');
   function syncProfile(avatar) {
-    const { displayName } = profileState;
+    const { displayName, customAvatar } = profileState;
     sideUser.title = sideUser.textContent = displayName;
     sideAvatar.textContent = Array.from(displayName)[0].toUpperCase();
+    sideAvatar.classList.toggle('photo', Boolean(customAvatar));
+    sideAvatar.style.backgroundImage = customAvatar ? `url(${customAvatar})` : '';
+    if (customAvatar) sideAvatar.textContent = '';
     if (avatar) {
       avatar.textContent = sideAvatar.textContent;
       avatar.className = sideAvatar.className;
+      avatar.style.backgroundImage = sideAvatar.style.backgroundImage;
     }
   }
   syncProfile();
@@ -427,6 +448,7 @@ export function mountApp(app, layout, compact) {
   sideFoot.append(createIconButton('settings', {
     label: i18n.chat.systemSettings, onClick: () => openSettingsCategory(),
   }));
+  sideFoot.append(createIconButton('logout', { label: i18n.security.logout, onClick: confirmLogout }));
   side.append(sideHead, newBtn, sideList, sideFoot);
 
   const pane = el('div', 'xs-chat-pane');
@@ -532,6 +554,59 @@ export function mountApp(app, layout, compact) {
   function messageText(parts) {
     return parts.filter(part => !part.matches('details'))
       .map(part => (part.querySelector('pre') || part).innerText).join('\n\n');
+  }
+
+  function addCodeHeader(code, language, onClick = event => copyText(code.querySelector('pre').textContent, { button: event.currentTarget })) {
+    const header = el('div', 'xs-code-head');
+    const copy = createIconButton('copy', { label: i18n.chat.copyCode, size: 'sm', onClick });
+    header.append(el('span', 't-caption', language), copy);
+    code.prepend(header);
+  }
+
+  function renderAnswer(turn) {
+    const answer = turn.answer || '';
+    if (turn.pending) {
+      const paragraph = el('p', 't-body');
+      paragraph.append(document.createTextNode(answer), el('span', 'xs-cursor'));
+      return [paragraph];
+    }
+    const parts = [];
+    const lines = answer.split(/\r?\n/);
+    const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
+    const text = [];
+    function flush() {
+      const value = text.join('\n').replace(/^\n+|\n+$/g, '');
+      if (value) parts.push(el('p', 't-body', value));
+      text.length = 0;
+    }
+    for (let i = 0; i < lines.length; i++) {
+      const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
+      if (fence) {
+        flush();
+        const end = new RegExp(`^ {0,3}${fence[1][0]}{${fence[1].length},}\\s*$`);
+        const start = i + 1;
+        while (++i < lines.length && !end.test(lines[i])) {}
+        const code = el('div', 'xs-code');
+        code.append(el('pre', '', lines.slice(start, i).join('\n')));
+        addCodeHeader(code, fence[2].trim());
+        parts.push(code);
+      } else if (lines[i].includes('|') && lines[i + 1]?.includes('|') &&
+          cells(lines[i + 1]).every(cell => /^:?-{3,}:?$/.test(cell)) && cells(lines[i]).length === cells(lines[i + 1]).length) {
+        flush();
+        const table = el('table', 'ui-table');
+        const head = table.createTHead().insertRow();
+        for (const cell of cells(lines[i])) head.append(el('th', '', cell));
+        const body = table.createTBody();
+        i++;
+        while (lines[i + 1]?.includes('|')) {
+          const row = body.insertRow();
+          for (const cell of cells(lines[++i])) row.append(el('td', '', cell));
+        }
+        parts.push(table);
+      } else text.push(lines[i]);
+    }
+    flush();
+    return parts;
   }
 
   function appendTurn(stream, turn, ...content) {
@@ -754,7 +829,7 @@ export function mountApp(app, layout, compact) {
 
       const stream = el('div', 'xs-stream');
       for (const turn of activeSession.turns ?? []) {
-        const actions = appendTurn(stream, turn, el('p', 't-body', turn.answer || (turn.pending ? i18n.chat.pending : '')));
+        const actions = appendTurn(stream, turn, ...renderAnswer(turn));
         actions.hidden = !!turn.pending || !turn.answer;
       }
       if (!activeSession.turns) stream.append(el('p', 't-caption', activeSession.loading ? i18n.chat.loading : i18n.chat.loadFailed));
@@ -771,7 +846,7 @@ export function mountApp(app, layout, compact) {
 
   const settings = createSettings({
     app, mobile, frame, chatBody, workspaces, model, profileState, appearance,
-    syncProfile, syncAppearance, confirmDiscardChanges, renderPrivacy, showHistory,
+    syncProfile, syncAppearance, confirmDiscardChanges, renderPrivacy, showHistory, confirmLogout,
   });
   const { settingsModal, openSettingsCategory, modelGroups, syncModel } = settings;
   const triggerGlobalSearch = mountSearch({

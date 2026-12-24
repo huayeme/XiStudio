@@ -19,6 +19,8 @@ export const searchableSettings = [
   ...workspaceEntries,
   archiveEntry,
   importEntry,
+  ...settingRows('security', i18n.security.sessions, [i18n.security.duration, i18n.security.current, i18n.security.logout]),
+  { catId: 'security', title: i18n.security.change, detail: i18n.security.title },
   { catId: 'advanced', title: i18n.settings.thinkingBudget, detail: i18n.settings.advanced },
   ...settingRows('advanced', i18n.settings.thinkingBudget, [i18n.settings.minimal, i18n.chat.low, i18n.chat.medium, i18n.chat.high]),
   { catId: 'advanced', title: i18n.settings.connection, detail: i18n.settings.advanced },

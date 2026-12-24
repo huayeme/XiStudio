@@ -1,3 +1,9 @@
+.xs-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-control);
+}
+
 .xs-app-frame {
   display: grid;
   grid-template-columns: var(--w-sidebar) minmax(0, 1fr);
@@ -33,6 +39,7 @@
 .xs-side-head {
   gap: var(--gap-inline);
   padding-left: var(--sp-3);
+
   margin-inline-end: calc((var(--h-md) - var(--topbar-button)) / 2);
   box-shadow: none;
 }
@@ -87,6 +94,7 @@ html[data-theme="light"] .drawer-mode .xs-side { box-shadow: var(--shadow-md); }
   gap: var(--sp-1);
   text-align: left;
 }
+
 .xs-sess-main:last-child { margin-inline-end: var(--sp-3); }
 .xs-sess-title {
   text-align: left;
@@ -121,6 +129,7 @@ input.xs-sess-title {
   color: var(--fg-muted);
 }
 .xs-sess-acts .ui-icon-btn { opacity: 0; pointer-events: none; }
+
 :root[data-mobile] .xs-sess-acts .ui-icon-btn,
 .xs-sess-acts .ui-icon-btn:has(.ui-dot),
 .xs-sess:hover .ui-icon-btn,
@@ -147,6 +156,12 @@ input.xs-sess-title {
   color: var(--accent-fg);
   font-size: var(--fs-body);
   font-weight: var(--fw-semibold);
+}
+.xs-avatar.photo {
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--fg)));
+  background-position: center;
+  background-size: cover;
+  color: var(--fg-on-accent);
 }
 
 .xs-chat-pane {
@@ -268,6 +283,21 @@ input.xs-sess-title {
   max-width: var(--w-chat);
 }
 
+@keyframes xs-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.xs-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: var(--sp-1);
+  vertical-align: -0.14em;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: xs-blink 1s infinite;
+}
+
 .xs-stream {
   width: 100%;
   max-width: var(--w-chat);
@@ -298,8 +328,28 @@ input.xs-sess-title {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.xs-msg-context {
+  align-self: flex-end;
+  gap: var(--gap-inline);
+  max-width: 100%;
+}
+.xs-msg-context .xs-msg-user { max-width: 100%; }
+.xs-msg-context .ui-attachment-thumb { cursor: default; }
 .xs-msg-ai { min-width: 0; }
+.xs-msg-ai .ui-table, .xs-code-head { overflow-wrap: anywhere; }
 .xs-msg-ai > p, .xs-msg-user .ui-alert-bar-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.xs-code {
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline);
+  background: var(--bg-code);
+}
+.xs-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-1) var(--sp-2) 0 var(--sp-4);
+}
+.xs-code pre { overflow-x: auto; margin: 0; padding: var(--sp-1) var(--sp-4) var(--sp-3); line-height: 1.55; }
 .xs-msg-actions {
   display: flex;
   align-items: center;
@@ -320,11 +370,11 @@ input.xs-sess-title {
 .xs-history-list { overscroll-behavior: contain; }
 .xs-stream mark { background: transparent; color: var(--accent-fg); font-weight: var(--fw-medium); }
 
-.ui-row:has(> .ui-row-control :is(.xs-default-thinking, .xs-profile-name)) {
+.ui-row:has(> .ui-row-control :is(.xs-login-duration, .xs-default-thinking, .xs-profile-name)) {
   flex-wrap: nowrap;
 }
-.ui-row-control:has(:is(.xs-default-thinking, .xs-profile-name)) { width: var(--w-setting-short); }
-.ui-row-control :is(.xs-default-thinking, .xs-profile-name) { width: 100%; }
+.ui-row-control:has(:is(.xs-login-duration, .xs-default-thinking, .xs-profile-name)) { width: var(--w-setting-short); }
+.ui-row-control :is(.xs-login-duration, .xs-default-thinking, .xs-profile-name) { width: 100%; }
 
 .xs-access {
   display: flex;

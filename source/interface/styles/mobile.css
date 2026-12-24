@@ -8,6 +8,7 @@ body { overflow: hidden; overscroll-behavior: none; }
   height: calc(var(--viewport-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 #app > .xs-app-frame { height: 100%; }
+
 .drawer-mode .xs-side {
   --h-md: 40px;
   --h-sm: var(--h-md);
@@ -39,6 +40,7 @@ html[data-theme="light"] .drawer-mode .xs-side { background: var(--bg-panel); }
 }
 .xs-side-new svg { width: 20px; height: 20px; }
 .xs-side-new:enabled:active { background: var(--new-chat-pressed); }
+
 .xs-side .xs-side-list {
   margin-inline: calc(-1 * var(--sp-1));
   padding-inline: var(--sp-1);
@@ -58,8 +60,10 @@ html[data-theme="light"] .drawer-mode .xs-side { background: var(--bg-panel); }
 .xs-side-user { margin-left: var(--sp-1); font-weight: var(--fw-medium); }
 
 .xs-chat-body, .xs-side-list, .ui-menu-list, .ui-search-results { overscroll-behavior: contain; }
+
 .ui-attachments { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
 .ui-attachment { flex: none; width: max-content; max-width: min(14em, 100%); }
+
 .xs-chat-pane {
   container-type: size;
   --content-inset: var(--sp-6);
@@ -68,8 +72,10 @@ html[data-theme="light"] .drawer-mode .xs-side { background: var(--bg-panel); }
 .xs-chat-body, .xs-chat-foot { padding-inline: var(--content-inset); }
 .xs-chat-body { touch-action: pan-y pinch-zoom; }
 .xs-chat-foot { max-height: 100%; overflow-y: auto; }
+
 .xs-chat-foot { flex-shrink: 1; flex-direction: column-reverse; }
 .xs-chat-foot > .ui-alert-bar { order: 1; }
+
 @container (width <= 23rem) {
   .xs-composer-bar { margin-inline: calc(-1 * var(--sp-1)); }
 }
@@ -107,9 +113,9 @@ html[data-theme="light"] .drawer-mode .xs-side { background: var(--bg-panel); }
 }
 .ui-btn:is(.danger, .destructive):hover:not(:disabled) { background: var(--danger-solid-hover); }
 
-:where(.ui-topbar, .xs-side, .xs-composer-bar, .xs-msg-actions) .ui-icon-btn,
+:where(.ui-topbar, .xs-side, .xs-composer-bar, .xs-msg-actions, .xs-code-head) .ui-icon-btn,
 .ui-menu-item { position: relative; }
-:where(.ui-topbar, .xs-side, .xs-composer-bar, .xs-msg-actions) .ui-icon-btn:enabled::after,
+:where(.ui-topbar, .xs-side, .xs-composer-bar, .xs-msg-actions, .xs-code-head) .ui-icon-btn:enabled::after,
 :is(.ui-btn, .ui-select-trigger, .ui-segmented > button):enabled::after,
 .ui-model-pill > button:enabled::after,
 .ui-menu-item:enabled::after {
@@ -117,9 +123,11 @@ html[data-theme="light"] .drawer-mode .xs-side { background: var(--bg-panel); }
   position: absolute;
   inset: var(--hit-y, -6px) var(--hit-x, -4px);
 }
+
 .ui-icon-btn { --hit-y: -4px; --hit-x: -4px; }
 .ui-model-pill { --hit-x: 0px; }
 .xs-composer .ui-model-pill > button > .ui-icon { display: none; }
+
 .xs-composer .ui-thinking-btn {
   --hit-x: calc(var(--gap-inline) / -2);
   min-width: var(--h-md);
@@ -185,6 +193,7 @@ html[data-theme="light"] .xs-mobile-settings .ui-section {
   box-shadow: 0 0 0 1px var(--hairline), var(--shadow-sm);
 }
 .xs-mobile-settings .ui-row { column-gap: var(--sp-3); }
+
 .xs-mobile-settings .ui-row:has(> .ui-row-control > .xs-mobile-short) { flex-wrap: nowrap; }
 .xs-mobile-settings .ui-row-control:has(> .xs-mobile-short) { width: var(--w-setting-short); }
 .xs-mobile-settings .ui-row-control > .xs-mobile-short { width: 100%; }
@@ -212,6 +221,7 @@ html[data-theme="light"] .xs-mobile-settings .ui-section {
 .xs-mobile-settings .ui-row:has(> .ui-row-control > .ui-switch) { flex-wrap: nowrap; }
 
 @media (max-width: 47.5em) {
+
   .xs-mobile-settings :is(.ui-row-control, .ui-section-actions):has(> .ui-btn:first-child + .ui-btn:last-child) {
     display: grid;
     width: 100%;

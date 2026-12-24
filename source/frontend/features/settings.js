@@ -4,6 +4,7 @@ import { catalog, logout, saveDefault } from '../chat.js';
 import { unavailable } from '../unavailable.js';
 import {
   closeMenu,
+  createActionBar,
   createButton,
   createEmptyState,
   createField,
@@ -45,7 +46,7 @@ systemDark.addEventListener('change', () => {
 
 export function createSettings({
   app, mobile, frame, chatBody, workspaces, model, profileState, appearance,
-  syncProfile, syncAppearance, confirmDiscardChanges, renderPrivacy, showHistory,
+  syncProfile, syncAppearance, confirmDiscardChanges, renderPrivacy, showHistory, confirmLogout,
 }) {
   let returnToChat = false;
   function revealSetting({ section, title }) {
@@ -155,7 +156,8 @@ export function createSettings({
     thinking: 'auto',
   };
 
-  const enabledModels = provider => provider.models.filter(model => model.enabled);
+  const hiddenModels = new Map();
+  const enabledModels = provider => provider.models.filter(model => model.enabled && !hiddenModels.get(provider.id)?.has(model.id));
 
   const modelGroups = () => providersState.filter(p => p.connected).map(p => ({
     label: p.name,
@@ -210,6 +212,7 @@ export function createSettings({
       { id: 'models', label: i18n.settings.models, icon: 'cpu' },
       { id: 'workspace', label: i18n.settings.workspace, icon: 'folder' },
       { id: 'privacy', label: i18n.settings.privacy, icon: 'database' },
+      { id: 'security', label: i18n.security.title, icon: 'shield' },
       { id: 'advanced', label: i18n.settings.advanced, icon: 'wrench', dividerBefore: true },
     ].map(category => {
       const entries = searchableSettings.filter(item => item.catId === category.id);
@@ -234,7 +237,38 @@ export function createSettings({
         const s1 = createFormSection(i18n.settings.profile);
         const avatarEl = el('span', 'xs-avatar');
         syncProfile(avatarEl);
-        const avatarControls = [avatarEl, createButton(i18n.settings.change, { onClick: unavailable })];
+        const pickAvatarBtn = createButton(i18n.settings.change, {
+          onClick() {
+            const picker = el('input');
+            picker.type = 'file';
+            picker.accept = 'image/*';
+            picker.onchange = async () => {
+              const file = picker.files[0];
+              if (!file) return;
+              const image = new Image();
+              image.src = URL.createObjectURL(file);
+              try { await image.decode(); } catch { URL.revokeObjectURL(image.src); return; }
+              if (profileState.customAvatar) URL.revokeObjectURL(profileState.customAvatar);
+              profileState.customAvatar = image.src;
+              settingsModal.refresh();
+            };
+            picker.click();
+          },
+        });
+        const clearAvatarBtn = profileState.customAvatar
+          ? createButton(i18n.settings.clear, {
+              variant: 'destructive',
+              onClick: () => openConfirmDialog({
+                title: i18n.settings.avatarTitle, description: i18n.settings.avatarText, confirmLabel: i18n.settings.clearAvatar,
+                onConfirm() {
+                  URL.revokeObjectURL(profileState.customAvatar);
+                  profileState.customAvatar = null;
+                  settingsModal.refresh();
+                },
+              }),
+            })
+          : null;
+        const avatarControls = [avatarEl, pickAvatarBtn, clearAvatarBtn].filter(Boolean);
 
         const nameInput = el('input', 'ui-input');
         nameInput.classList.add('xs-profile-name');
@@ -296,6 +330,40 @@ export function createSettings({
         workspaces.render(content, settingsModal);
       } else if (catId === 'privacy') {
         renderPrivacy(content);
+      } else if (catId === 'security') {
+        const login = createFormSection(i18n.security.sessions);
+        const password = createFormSection(i18n.security.change);
+        const duration = createSelect({
+          value: '7',
+          options: [7, 30, 90].map(n => ({ value: String(n), label: i18n.security.days(n) }))
+            .concat({ value: 'forever', label: i18n.security.forever }),
+        });
+        duration.root.disabled = true;
+        const oldPw = createPasswordInput({ placeholder: i18n.security.enterOld });
+        const oldPwField = createField(oldPw.root);
+        const newPw = createPasswordInput({ placeholder: i18n.security.enterNew });
+        const newPwField = createField(newPw.root);
+        const confirmPw = createPasswordInput({ placeholder: i18n.security.enterConfirm });
+        const confirmField = createField(confirmPw.root);
+        for (const field of [oldPw, newPw, confirmPw]) {
+          field.input.disabled = true;
+          field.root.querySelector('button').disabled = true;
+        }
+        const logout = createButton(i18n.security.logout, { onClick: confirmLogout });
+        duration.root.classList.add('xs-login-duration');
+        login.append(
+          createSettingRow(i18n.security.duration, duration.root),
+          createSettingRow(i18n.security.current, logout),
+        );
+        password.append(
+          createSettingRow(i18n.security.oldPassword, oldPwField.root),
+          createSettingRow(i18n.security.newPassword, newPwField.root),
+          createSettingRow(i18n.security.confirm, confirmField.root),
+        );
+        const updatePassword = createButton(i18n.security.update, { variant: 'submit', disabled: true });
+        content.append(login, password);
+        if (mobile) setFormActions(content, { submit: updatePassword });
+        else password.append(createActionBar({ right: updatePassword }));
       } else if (catId === 'advanced') {
         renderAdvancedPane(content);
       }
@@ -372,68 +440,122 @@ export function createSettings({
     return { root, validate };
   }
 
-  function openOfficialProviderSubpage(providerId, { onBack } = {}) {
+  function openOfficialProviderSubpage(providerId, { fromPicker = false, onBack } = {}) {
     const provider = providersState.find(p => p.id === providerId);
     if (!provider) return;
 
-    let authMode = provider.authMode;
-    let secret = '';
+    const selected = id => !hiddenModels.get(providerId)?.has(id);
+    const draft = {
+      authMode: provider.authMode,
+      apiKey: '',
+      baseUrl: '',
+      headers: (provider.headers || []).map(h => ({ ...h })),
+      models: provider.models.map(m => ({ ...m, enabled: selected(m.id) })),
+    };
     let modelQuery = '';
-    const isDirty = () => !!secret;
-    function startLogin() {
-      openLogin(settingsModal, provider, authMode, secret, async () => {
-        secret = '';
-        settingsModal.clearSubpages({ refreshRoot: true });
-        await loadCatalog();
-        showToast(authMode === 'oauth' ? i18n.providers.connected : i18n.providers.keySaved, 'success');
-      });
+    let busy = false;
+    let active;
+    const changedOptions = () => !!draft.baseUrl.trim() || normalizeHeaders(draft.headers).length > 0;
+    const modelsChanged = () => draft.models.some(m => m.enabled !== selected(m.id));
+    const isDirty = () => modelsChanged() ||
+      draft.authMode !== provider.authMode || (draft.authMode === 'apikey' && (!!draft.apiKey.trim() || changedOptions()));
+
+    function finish() {
+      const message = modelsChanged() ? i18n.providers.sessionModels : i18n.providers.saved;
+      hiddenModels.set(providerId, new Set(draft.models.filter(m => !m.enabled).map(m => m.id)));
+      syncModel();
+      if (fromPicker) settingsModal.clearSubpages({ refreshRoot: true });
+      else settingsModal.popSubpage({ force: true });
+      showToast(message, 'success');
     }
-    async function disconnect() {
-      try {
-        applyCatalog(await logout(provider.id));
-        settingsModal.clearSubpages({ refreshRoot: true });
-        showToast(i18n.providers.removed, 'success');
-      } catch { showToast(i18n.providers.removeFailed, 'error'); }
-    }
+
     settingsModal.pushSubpage({
-      title: provider.name, layout: 'single', onBack, isDirty,
+      title: provider.name,
+      layout: 'single',
+      onBack() { active?.abort(); onBack?.(); },
+      isDirty,
       render(container, ctx) {
+        const mismatch = provider.removable && provider.authMode !== draft.authMode;
         const sAuth = createFormSection(i18n.providers.connection);
         const keyLabel = keyLabels[provider.id] || i18n.providers.apiKey;
-        if (provider.supports.length > 1) {
+        const supports = provider.supports || ['oauth', 'apikey'];
+        if (supports.length > 1) {
           const authSeg = createSegmented({
-            value: authMode,
-            options: [ { value: 'oauth', label: i18n.providers.oauthAccount }, { value: 'apikey', label: keyLabel } ],
-            onChange(next) { authMode = next; secret = ''; ctx.rerender(); },
+            value: draft.authMode,
+            options: [
+              { value: 'oauth', label: i18n.providers.oauthAccount },
+              { value: 'apikey', label: keyLabel },
+            ],
+            onChange(next) {
+              draft.authMode = next;
+              ctx.rerender();
+            },
           });
           sAuth.append(createSettingRow(i18n.providers.authMethod, authSeg.root));
         }
-        const mismatch = provider.removable && provider.authMode !== authMode;
-        const canWrite = !readOnly && !mismatch;
-        if (authMode === 'apikey' && provider.supports.includes('apikey')) {
-          const keyInput = createPasswordInput({ placeholder: provider.removable && !mismatch ? i18n.providers.replaceKey : i18n.providers.enterKey, value: secret });
+
+        const authorized = provider.connected && provider.authMode === 'oauth';
+        const disconnectLabel = authorized ? i18n.providers.revoke : i18n.providers.disconnect;
+        const disconnectBtn = provider.removable
+          ? createButton(disconnectLabel, {
+              variant: 'destructive',
+              onClick: () => openConfirmDialog({
+                title: authorized ? i18n.providers.revokeTitle(provider.name) : i18n.providers.disconnectTitle(provider.name),
+                description: authorized
+                  ? i18n.providers.revokeText
+                  : i18n.providers.disconnectText,
+                cancelLabel: authorized ? i18n.providers.keep : i18n.chat.cancel,
+                confirmLabel: disconnectLabel,
+                async onConfirm() {
+                  try {
+                    applyCatalog(await logout(providerId));
+                    hiddenModels.delete(providerId);
+                    if (!container.isConnected) return;
+                    settingsModal.clearSubpages({ refreshRoot: true });
+                    showToast(authorized ? i18n.providers.revoked(provider.name) : i18n.providers.disconnected(provider.name));
+                  } catch { showToast(i18n.providers.removeFailed, 'error'); }
+                },
+              }),
+            })
+          : null;
+
+        let keyField, headersSection;
+        const oauth = draft.authMode === 'oauth';
+        if (oauth) {
+          const authorize = createButton(authorized ? i18n.providers.relogin : i18n.providers.authorize, {
+            variant: provider.connected ? 'default' : 'primary',
+            disabled: readOnly || mismatch,
+            onClick() {
+              active = openLogin(settingsModal, provider, 'oauth', '', async () => {
+                await loadCatalog();
+                if (!container.isConnected) return;
+                settingsModal.clearSubpages({ refreshRoot: true });
+                showToast(i18n.providers.connected(provider.name), 'success');
+              });
+            },
+          });
+          sAuth.append(createSettingRow(i18n.providers.oauthLabel, authorized && disconnectBtn ? [disconnectBtn, authorize] : authorize));
+        } else {
+          const keyInput = createPasswordInput({ placeholder: keyLabels[provider.id] || i18n.providers.keyExample, value: draft.apiKey });
           keyInput.input.autocomplete = 'off';
-          keyInput.input.disabled = !canWrite;
-          keyInput.input.oninput = () => { secret = keyInput.input.value.trim(); };
-          sAuth.append(createSettingRow(keyLabel, keyInput.root, { fullWidth: true }));
-        } else if (authMode === 'oauth') {
-          const connected = provider.authMode === 'oauth' && provider.removable;
-          sAuth.append(createSettingRow(i18n.providers.oauthAccount, createButton(connected ? i18n.providers.relogin : i18n.providers.authorize, {
-            variant: 'primary', disabled: !canWrite, onClick: startLogin,
-          })));
+          keyInput.input.disabled = readOnly || mismatch;
+          keyField = createField(keyInput.root);
+          keyInput.input.oninput = () => {
+            draft.apiKey = keyInput.input.value;
+            keyField.setError('');
+          };
+          const urlInput = el('input', 'ui-input');
+          urlInput.value = draft.baseUrl;
+          urlInput.placeholder = i18n.providers.endpointHint;
+          urlInput.oninput = () => { draft.baseUrl = urlInput.value; };
+          sAuth.append(
+            createSettingRow(keyLabel, keyField.root, { fullWidth: true }),
+            createSettingRow(i18n.custom.endpoint, urlInput, { fullWidth: true }),
+          );
+          headersSection = createHeadersSection(draft.headers);
         }
-        if (provider.removable) {
-          const oauth = provider.authMode === 'oauth';
-          const label = oauth ? i18n.providers.logout : i18n.providers.removeKey;
-          sAuth.append(createSettingRow(oauth ? i18n.providers.loggedIn : i18n.providers.savedKey, createButton(label, {
-            variant: 'destructive', disabled: readOnly, onClick: () => openConfirmDialog({
-              title: i18n.providers.confirmTitle(provider.name, label), description: i18n.providers.removeWarning,
-              confirmLabel: label, onConfirm: disconnect,
-            }),
-          })));
-        }
-        if (readOnly || mismatch) {
-          sAuth.append(el('p', 't-caption', readOnly ? i18n.providers.readOnly : i18n.providers.mismatch));
+        if (disconnectBtn && !(oauth && authorized)) {
+          sAuth.append(createSettingRow(authorized ? i18n.providers.loggedIn : i18n.providers.current, disconnectBtn));
         }
 
         const searchModels = createSearchInput({
@@ -450,24 +572,54 @@ export function createSettings({
         function renderModelRows() {
           while (headAnchor.nextSibling) headAnchor.nextSibling.remove();
           const q = modelQuery.trim().toLowerCase();
-          const matched = provider.models.filter(m =>
+          const matched = draft.models.filter(m =>
             !q || `${m.name} ${m.id}`.toLowerCase().includes(q));
           if (!matched.length) {
             sModels.append(createEmptyState({ title: q ? i18n.providers.noMatches : i18n.providers.noModels }));
             return;
           }
           for (const m of matched) {
-            const control = m.enabled ? iconEl('check') : el('span');
-            sModels.append(createSettingRow(m.name || m.id, control, modelRowOptions(m)));
+            const sw = createSwitch({
+              checked: m.enabled,
+              label: m.name, disabled: readOnly || mismatch || (oauth && !authorized),
+              onChange(v) { m.enabled = v; },
+            });
+            sModels.append(createSettingRow(m.name || m.id, sw.root, modelRowOptions(m)));
           }
         }
         if (modelQuery) searchModels.input.dispatchEvent(new Event('input'));
         else renderModelRows();
 
-        container.append(sAuth, sModels);
-        if (!canWrite || authMode !== 'apikey') return;
-        const save = createButton(i18n.prompts.save, { variant: 'submit', onClick: startLogin });
-        setFormActions(container, { submit: save, isDirty });
+        if (sAuth.children.length > 1) container.append(sAuth);
+        if (headersSection) container.append(headersSection.root);
+        container.append(sModels);
+        if (readOnly || mismatch || (oauth && !authorized)) return;
+        const save = createButton(i18n.prompts.save, {
+          variant: 'submit',
+          onClick() {
+            if (busy) return;
+            if (oauth) return finish();
+            if (!headersSection.validate()) return;
+            if (changedOptions()) return unavailable();
+            const key = draft.apiKey.trim();
+            if (!key && provider.connected) return finish();
+            if (!key) return keyField.fail(i18n.providers.keyRequired(keyLabel));
+            busy = true;
+            save.setLoading(true);
+            container.inert = true;
+            active = openLogin(settingsModal, provider, 'apikey', key, async () => {
+              draft.apiKey = '';
+              await loadCatalog();
+              if (container.isConnected) finish();
+            }, () => {
+              busy = false;
+              container.inert = false;
+              save.setLoading(false);
+              sync();
+            });
+          },
+        });
+        const sync = setFormActions(container, { submit: save, isDirty: () => !busy && isDirty() });
       },
     });
   }
@@ -665,8 +817,6 @@ export function createSettings({
         };
 
         const keyInput = createPasswordInput({ placeholder: i18n.custom.optionalKey, value: draft.apiKey });
-        keyInput.input.disabled = true;
-        keyInput.input.placeholder = i18n.custom.unavailable;
         keyInput.input.oninput = () => { draft.apiKey = keyInput.input.value; };
 
         sBase.append(
@@ -790,6 +940,7 @@ export function createSettings({
             const badges = (p.supports || []).map(m => m === 'oauth' ? i18n.providers.oauth : keyLabels[p.id] || i18n.providers.apiKey);
             container.append(providerRow(p.name, badges, () =>
               openOfficialProviderSubpage(p.id, {
+                fromPicker: true,
                 onBack: renderPickerList,
               }),
             ));
