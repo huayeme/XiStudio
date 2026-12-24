@@ -47,3 +47,9 @@ export async function logoutSite() {
     signingOut = false;
   }
 }
+
+export function openVoiceSocket() {
+  const url = new URL('/api/voice/stream', location.href);
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return new WebSocket(url, `voice.${csrfToken}`);
+}

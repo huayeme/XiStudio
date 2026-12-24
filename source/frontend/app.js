@@ -20,6 +20,7 @@ import { openSessionSettings } from './features/prompts.js';
 import { createWorkspaceStore } from './features/workspace.js';
 import { copyText } from './features/clipboard.js';
 import { mountSearch } from './features/search.js';
+import { createVoiceInput } from './features/voice.js';
 import { createSettings } from './features/settings.js';
 import { archiveEntry, importEntry } from './features/settings-index.js';
 
@@ -663,6 +664,7 @@ export function mountApp(app, layout, compact, preferences) {
     for (const panel of chatBody.querySelectorAll('details:not([data-thinking])')) panel.open = appearance.tools === 'expanded';
   }
 
+  const mountVoice = createVoiceInput(() => openSettingsCategory('voice'));
   const attachmentDrafts = new WeakMap();
 
   function buildComposer() {
@@ -771,7 +773,7 @@ export function mountApp(app, layout, compact, preferences) {
     sendBtn.classList.add('xs-send');
     function syncSendState() {
       if (item.generation === 'running') return;
-      sendBtn.disabled = !availability.choice || item.loading || (!ta.value.trim() && attachments.root.hidden);
+      sendBtn.disabled = ta.readOnly || !availability.choice || item.loading || (!ta.value.trim() && attachments.root.hidden);
       sendBtn.title = availability.hint || i18n.chat.send;
     }
     syncModel = () => {
@@ -805,9 +807,9 @@ export function mountApp(app, layout, compact, preferences) {
       sendText(item, ta.value.trim());
     };
     syncComposer();
-    right.append(createIconButton('mic', { label: i18n.chat.voice, onClick: unavailable }), sendBtn);
-
     bar.append(left, right);
+    mountVoice(item, ta, left, right, syncSendState);
+    right.append(sendBtn);
     box.append(attachments.root, ta, bar);
     return box;
   }

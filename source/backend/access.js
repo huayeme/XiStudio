@@ -166,15 +166,29 @@ export function createAccess(db) {
       return true;
     }
     if (post && (path === '/api/send' || path === '/api/provider-login')) {
-      const timer = setTimeout(() => res.destroy(), Math.max(1, active.expires - Date.now())).unref();
-      streams.set(res, digest(sid));
-      res.once('close', () => {
-        streams.delete(res);
-        clearTimeout(timer);
-      });
+      track(res, digest(sid), active.expires);
     }
     return false;
   }
 
-  return { start, handle };
+  function track(res, id, expires) {
+    const timer = setTimeout(() => res.destroy(), Math.max(1, expires - Date.now())).unref();
+    streams.set(res, id);
+    res.once('close', () => {
+      streams.delete(res);
+      clearTimeout(timer);
+    });
+  }
+
+  function authorizeVoice(req, socket) {
+    const sid = readCookie(req);
+    if (!sid || !equal(req.headers['sec-websocket-protocol'], `voice.${csrf(sid)}`)) return false;
+    const id = digest(sid);
+    const active = session.get(id, Date.now());
+    if (!active) return false;
+    track(socket, id, active.expires);
+    return true;
+  }
+
+  return { start, handle, authorizeVoice };
 }

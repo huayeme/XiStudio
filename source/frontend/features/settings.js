@@ -26,6 +26,7 @@ import {
   showToast,
   trapModalTab,
 } from '../../interface/components/index.js';
+import { renderVoiceSettings } from './voice-settings.js';
 import { openPromptPage } from './prompts.js';
 import { searchableSettings, archiveEntry, systemPromptEntry } from './settings-index.js';
 const keyLabels = { 'amazon-bedrock': i18n.settings.awsCredentials, 'google-vertex': i18n.settings.googleCredentials, 'github-copilot': i18n.providers.token, huggingface: i18n.providers.token };
@@ -236,6 +237,7 @@ export function createSettings({
       } },
       { id: 'appearance', label: i18n.settings.appearance, icon: 'palette', dividerBefore: true },
       { id: 'models', label: i18n.settings.models, icon: 'cpu' },
+      { id: 'voice', label: i18n.chat.voice, icon: 'mic' },
       { id: 'workspace', label: i18n.settings.workspace, icon: 'folder' },
       { id: 'privacy', label: i18n.settings.privacy, icon: 'database' },
       { id: 'security', label: i18n.security.title, icon: 'shield' },
@@ -258,6 +260,10 @@ export function createSettings({
     renderContent(content, catId) {
       rootDirty = null;
 
+      if (catId === 'voice') {
+        rootDirty = renderVoiceSettings(content);
+        return;
+      }
       if (catId === 'general') {
         const s1 = createFormSection(i18n.settings.profile);
         const avatarEl = el('span', 'xs-avatar');

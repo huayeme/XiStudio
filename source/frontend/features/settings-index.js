@@ -16,6 +16,8 @@ export const searchableSettings = [
   { catId: 'models', title: i18n.settings.compression, detail: i18n.settings.models },
   ...settingRows('models', i18n.settings.compression, [i18n.settings.autoCompress, i18n.settings.reserveTokens, i18n.settings.keepTokens]),
   { catId: 'models', title: i18n.settings.provider, detail: i18n.settings.models },
+  ...settingRows('voice', i18n.voice.service, [i18n.chat.voice, i18n.voice.service, i18n.providers.apiKey]),
+  ...settingRows('voice', i18n.voice.modes, [i18n.voice.modes, i18n.voice.file, i18n.voice.live]),
   ...workspaceEntries,
   archiveEntry,
   importEntry,

@@ -6,6 +6,7 @@ import { projectRoot } from '../project.js';
 import { loadConfig } from './config.js';
 import { openPreferences } from './preferences.js';
 import { openDatabase } from './database.js';
+import { createVoice } from './voice.js';
 import { createAccess } from './access.js';
 import { body, json } from './http.js';
 import { acquireInstance } from './instance.js';
@@ -76,6 +77,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     }
     if (await access.handle(req, res, pathname)) return;
     if (req.method === 'GET' && !pathname.startsWith('/api/')) return serveFile(pathname, res);
+    if (pathname === '/api/voice') return voice.settings(req, res);
     if (pathname === '/api/settings' || pathname === '/api/avatar') return preferences(req, res, pathname);
     if (req.method === 'GET' && pathname === '/api/models') {
       return json(res, 200, await getCatalog(workspace));
@@ -150,9 +152,11 @@ export async function createSite({ defaultWorkspace, dataDir }) {
   });
   const preferences = await openPreferences(dataDir);
   const database = await openDatabase(dataDir);
-  let access;
+  let access, voice;
   try {
     access = createAccess(database);
+    voice = createVoice(database);
+    voice.attach(server, (req, socket) => !!req.headers.origin && allowedRequest(req) && access.authorizeVoice(req, socket));
   } catch (error) {
     database.close();
     throw new Error(i18n.access.storage, { cause: error });

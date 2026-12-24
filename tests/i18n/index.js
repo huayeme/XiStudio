@@ -1,4 +1,10 @@
 export const fixture = {
+  voiceFile: 'encode PCM recording as WAV and transcribe with the selected model',
+  voiceLive: 'publish incremental speech and replace it with the final correction',
+  voiceSettings: 'isolate voice credentials, validate modes and authorize voice sockets',
+  voiceSocket: 'wait for stop before upload and abort live recognition on disconnect',
+  voiceDraft: '实时',
+  voiceResult: '实时听写。',
   preferences: "save profile and appearance independently across sessions and restarts",
   avatars: "store, replace and remove a private WebP avatar",
   invalidPreferences: "preserve invalid settings and reject linked profile storage",
