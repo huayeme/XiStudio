@@ -154,7 +154,7 @@ export function createSettings({
       models.find(m => m.value === preferred) || models[0];
     model.selected = current?.value;
     const label = frame.querySelector('.ui-model-btn > span');
-    if (label) label.textContent = current?.label || '配置模型';
+    if (label) label.textContent = current?.label || '默认模型';
   };
 
   const systemPrompt = { enabled: true, body: '' };
@@ -427,7 +427,7 @@ export function createSettings({
         } else {
           const keyInput = createPasswordInput({ placeholder: keyLabels[provider.id] || 'sk-...', value: draft.apiKey });
           keyInput.input.disabled = true;
-          keyInput.input.placeholder = '尚未连接后端服务';
+          keyInput.input.placeholder = '此功能暂未接入';
           keyField = createField(keyInput.root);
           keyInput.input.oninput = () => {
             draft.apiKey = keyInput.input.value;
@@ -694,7 +694,7 @@ export function createSettings({
 
         const keyInput = createPasswordInput({ placeholder: '输入 API Key（选填）', value: draft.apiKey });
         keyInput.input.disabled = true;
-        keyInput.input.placeholder = '尚未连接后端服务';
+        keyInput.input.placeholder = '此功能暂未接入';
         keyInput.input.oninput = () => { draft.apiKey = keyInput.input.value; };
 
         sBase.append(

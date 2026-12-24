@@ -1,3 +1,4 @@
+import * as chats from './chat.js';
 import { unavailable } from './unavailable.js';
 import {
   closeMenu,
@@ -10,6 +11,7 @@ import {
   iconEl,
   openConfirmDialog,
   openPopoverMenu,
+  showToast,
 } from '../interface/components/index.js';
 import { openHistory } from './features/history.js';
 import { openSessionSettings } from './features/prompts.js';
@@ -23,13 +25,11 @@ const root = document.documentElement;
 
 export function mountApp(app, layout, compact) {
   const mobile = root.hasAttribute('data-mobile') ? layout : null;
-  const blank = { mode: 'empty' };
-  let activeSession = blank;
+  let activeSession = { mode: 'empty' };
   let sidebar;
   const profileState = { displayName: '用户' };
   const appearance = { greet: true, thinking: true, tools: 'collapsed' };
   const model = {};
-  let selectedThinking = { value: 'auto', label: '自动' };
 
   const frame = el('div', 'xs-app-frame');
 
@@ -64,12 +64,118 @@ export function mountApp(app, layout, compact) {
   const newBtn = createButton('新建对话', { icon: 'newChat', onClick: startBlankChat });
   newBtn.classList.add('xs-side-new');
   function startBlankChat() {
-    selectSession(mobile ? blank : null);
+    selectSession(null);
   }
 
   const sideList = el('div', 'xs-side-list');
   const sessionViews = new Map();
   let historyView;
+  const sessions = workspaces.current.sessions;
+  let selectionKey;
+  function remember() {
+    if (!selectionKey) return;
+    if (activeSession.id) sessionStorage.setItem(selectionKey, activeSession.id);
+    else sessionStorage.removeItem(selectionKey);
+  }
+
+  async function loadWorkspace() {
+    try {
+      const { workspace, name, chats: rows } = await chats.list();
+      Object.assign(workspaces.current, { dir: workspace, name });
+      syncWorkspaceName();
+      selectionKey = 'xs:chat:' + workspace;
+      for (const row of rows) sessions.push({
+        ...row, mode: 'chat', title: row.title || '新对话',
+        time: new Date(row.updatedAt).toLocaleDateString(), generation: row.busy ? 'running' : null,
+      });
+      renderSessions();
+      const saved = sessions.find(item => item.id === sessionStorage.getItem(selectionKey));
+      if (saved && activeSession.mode === 'empty' && !activeSession.messageDraft) selectSession(saved);
+      else if (activeSession.id) remember();
+    } catch (error) { showToast(chats.errorText(error), 'error'); }
+  }
+
+  async function refresh(item) {
+    if (item.loading || item.sending) return;
+    clearTimeout(item.poll);
+    const wasRunning = item.generation === 'running' && item.turns;
+    item.loading = true;
+    try {
+      const { messages, busy } = await chats.historyOf(item.id);
+      item.turns = chats.toTurns(messages);
+      item.generation = busy ? 'running' : 'done';
+      if (busy) item.poll = setTimeout(() => refresh(item), 1500);
+    } catch (error) {
+      item.generation = 'error';
+      showToast(chats.errorText(error), 'error');
+    } finally {
+      item.loading = false;
+      sessionViews.get(item)?.();
+      if (activeSession === item && !(wasRunning && item.generation === 'running')) renderAppFrame(true);
+    }
+  }
+
+  async function stopReply(item) {
+    if (!item.id || (!item.accepted && item.sending)) {
+      item.stopRequested = true;
+      return;
+    }
+    try { await chats.stop(item.id); }
+    catch (error) { showToast(chats.errorText(error), 'error'); }
+  }
+
+  async function sendText(item, text) {
+    if (item.sending || item.loading || !text) return;
+    clearTimeout(item.poll);
+    const question = item.quoteDraft ? `> ${item.quoteDraft}\n\n${text}` : text;
+    const turn = { question, answer: '', pending: true };
+    item.turns ??= [];
+    item.turns.push(turn);
+    item.title ||= text.slice(0, 64);
+    Object.assign(item, { mode: 'chat', generation: 'running', time: '刚刚', sending: true,
+      accepted: false, stopRequested: false, messageDraft: '', quoteDraft: '' });
+    const index = sessions.indexOf(item);
+    if (index >= 0) sessions.splice(index, 1);
+    sessions.unshift(item);
+    renderSessions();
+    renderAppFrame();
+    if (!mobile) chatFoot.querySelector('textarea')?.focus({ preventScroll: true });
+    try {
+      const result = await chats.send(item.id ?? null, question, id => {
+        item.id = id;
+        item.accepted = true;
+        if (item === activeSession) remember();
+        if (item.stopRequested) stopReply(item);
+      }, delta => {
+        turn.answer += delta;
+        if (item !== activeSession) return;
+        const atBottom = chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight < 48;
+        chatBody.querySelector('.xs-msg-ai:last-child p').textContent = turn.answer;
+        if (atBottom) chatBody.scrollTop = chatBody.scrollHeight;
+      });
+      item.turns = chats.toTurns(result.messages);
+      item.generation = result.status;
+      item.unread = item !== activeSession;
+      if (result.status === 'truncated') showToast('回复已达到长度限制');
+    } catch (error) {
+      item.generation = 'error';
+      item.turns.pop();
+      if (!item.messageDraft) item.messageDraft = question;
+      showToast(chats.errorText(error), 'error');
+      if (!item.id) {
+        sessions.splice(sessions.indexOf(item), 1);
+        item.mode = 'empty';
+        item.title = '';
+        renderSessions();
+      }
+    } finally {
+      item.sending = false;
+      sessionViews.get(item)?.();
+      if (item === activeSession) renderAppFrame(true);
+    }
+    if (item.generation === 'error' && item.id) await refresh(item);
+  }
+
   function sessionMeta(item) {
     if (item.compaction) return '压缩中';
     if (item.generation === 'running') return '生成中';
@@ -82,6 +188,8 @@ export function mountApp(app, layout, compact) {
     const previous = activeSession;
     activeSession = item ?? { mode: 'empty' };
     activeSession.unread = false;
+    remember();
+    if (item?.id && !item.sending) refresh(item);
     sessionViews.get(previous)?.();
     sessionViews.get(activeSession)?.();
     historyView?.syncCurrent();
@@ -463,6 +571,7 @@ export function mountApp(app, layout, compact) {
       quote.append(iconEl('quote'), el('span', 'ui-alert-bar-text t-caption', turn.quote));
       user.prepend(quote);
     }
+    user.hidden = !turn.question;
     stream.append(user, reply);
     writableActions.push(quotePrompt, editPrompt, forkPrompt, quoteReply, regenerateReply, forkReply);
     idleActions.push(editPrompt, forkPrompt, regenerateReply, forkReply);
@@ -562,7 +671,7 @@ export function mountApp(app, layout, compact) {
     };
 
     const thinkBtn = el('button', 'ui-thinking-btn');
-    const thinkLabel = el('span', '', selectedThinking.label);
+    const thinkLabel = el('span', '', '自动');
     thinkBtn.title = '思考等级';
     thinkBtn.setAttribute('aria-haspopup', 'listbox');
     thinkBtn.append(thinkLabel, iconEl('chevronDown'));
@@ -572,7 +681,7 @@ export function mountApp(app, layout, compact) {
       openPopoverMenu({
         trigger: thinkBtn,
         above: true,
-        value: selectedThinking.value,
+        value: 'auto',
         groups: [{
           items: [
             { value: 'auto', label: '自动' },
@@ -583,10 +692,7 @@ export function mountApp(app, layout, compact) {
             { value: 'xhigh', label: '超高' },
           ],
         }],
-        onSelect(item) {
-          selectedThinking = item;
-          thinkLabel.textContent = item.label;
-        },
+        onSelect: unavailable,
       });
     };
 
@@ -597,7 +703,7 @@ export function mountApp(app, layout, compact) {
     const sendBtn = createIconButton('send', { label: '发送' });
     sendBtn.classList.add('xs-send');
     function syncSendState() {
-      sendBtn.disabled = !item.compaction && item.generation !== 'running' && !ta.value.trim() && attachments.root.hidden;
+      sendBtn.disabled = item.generation !== 'running' && (item.loading || !ta.value.trim() && attachments.root.hidden);
     }
     function syncComposer() {
       const compacting = Boolean(item.compaction);
@@ -612,9 +718,13 @@ export function mountApp(app, layout, compact) {
     ta.onkeydown = event => {
       if (mobile || event.key !== 'Enter' || event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
-      sendBtn.click();
+      if (item.generation !== 'running') sendBtn.click();
     };
-    sendBtn.onclick = unavailable;
+    sendBtn.onclick = () => {
+      if (item.generation === 'running') return stopReply(item);
+      if (!attachments.root.hidden) return showToast('目前仅支持文字，请先移除附件。');
+      sendText(item, ta.value.trim());
+    };
     syncComposer();
     right.append(createIconButton('mic', { label: '语音输入', onClick: unavailable }), sendBtn);
 
@@ -623,7 +733,10 @@ export function mountApp(app, layout, compact) {
     return box;
   }
 
-  function renderAppFrame() {
+  function renderAppFrame(preserve = false) {
+    const focused = preserve && document.activeElement?.matches('.xs-composer textarea');
+    const scroll = chatBody.scrollTop;
+    const reading = preserve && chatBody.scrollHeight - scroll - chatBody.clientHeight > 48;
     const { mode } = activeSession;
     closePromptEditor = null;
     writableActions.length = 0;
@@ -642,9 +755,10 @@ export function mountApp(app, layout, compact) {
 
       const stream = el('div', 'xs-stream');
       for (const turn of activeSession.turns ?? []) {
-        const actions = appendTurn(stream, turn, el('p', 't-body', turn.answer));
-        actions.hidden = !!turn.pending;
+        const actions = appendTurn(stream, turn, el('p', 't-body', turn.answer || (turn.pending ? '…' : '')));
+        actions.hidden = !!turn.pending || !turn.answer;
       }
+      if (!activeSession.turns) stream.append(el('p', 't-caption', activeSession.loading ? '正在加载…' : '无法读取对话'));
       chatBody.append(stream);
       chatFoot.append(buildComposer());
     }
@@ -652,7 +766,8 @@ export function mountApp(app, layout, compact) {
     syncAppearance();
     syncModel();
     chatHeight = chatBody.clientHeight;
-    chatBody.scrollTop = mode === 'chat' ? chatBody.scrollHeight : 0;
+    chatBody.scrollTop = reading ? scroll : mode === 'chat' ? chatBody.scrollHeight : 0;
+    if (focused) pane.querySelector('.xs-composer textarea')?.focus({ preventScroll: true });
   }
 
   const settings = createSettings({
@@ -664,4 +779,5 @@ export function mountApp(app, layout, compact) {
     mobile, side, sidebar, chatBody, workspaces, sessionMeta, selectSession, settings,
   });
   renderAppFrame();
+  loadWorkspace();
 }
