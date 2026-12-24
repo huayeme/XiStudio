@@ -1,3 +1,5 @@
+import { createOpenAI } from '@ai-sdk/openai';
+import { APICallError, transcribe } from 'ai';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
@@ -9,6 +11,8 @@ const errors = {
 };
 
 export function createLab(key, send = fetch) {
+  const provider = createOpenAI({ apiKey: key, fetch: send, baseURL: 'https://api.openai.com/v1' });
+  const model = provider.transcription('gpt-transcribe');
   return createServer(async (req, res) => {
     const host = `127.0.0.1:${req.socket.localPort}`;
     res.setHeader('Cache-Control', 'no-store');
@@ -35,22 +39,19 @@ export function createLab(key, send = fetch) {
         chunks.push(chunk);
       }
       if (!size) return reply(400, { error: '录音为空' });
-      const body = new FormData();
-      body.set('model', 'gpt-transcribe');
-      body.set('file', new Blob(chunks, { type: `audio/${ext}` }), `speech.${ext}`);
-      const response = await send('https://api.openai.com/v1/audio/transcriptions', {
-        method: 'POST', headers: { Authorization: `Bearer ${key}` }, body,
-        signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(90000)]),
+      const { text } = await transcribe({
+        model,
+        audio: Buffer.concat(chunks, size),
+        maxRetries: 0,
+        abortSignal: AbortSignal.any([cancel.signal, AbortSignal.timeout(90000)]),
       });
-      if (!response.ok) {
-        await response.body?.cancel();
-        return reply(response.status, { error: errors[response.status] ?? `OpenAI 请求失败（${response.status}）` });
-      }
-      const { text } = await response.json();
-      if (typeof text !== 'string') return reply(502, { error: '未收到转写结果' });
       reply(200, { text });
     } catch (e) {
-      if (!res.destroyed) reply(502, { error: e.name === 'TimeoutError' ? '转写超时' : '请求失败，请检查网络' });
+      if (res.destroyed) return;
+      if (APICallError.isInstance(e) && e.statusCode >= 400 && e.statusCode < 600) {
+        return reply(e.statusCode, { error: errors[e.statusCode] ?? `OpenAI 请求失败（${e.statusCode}）` });
+      }
+      reply(502, { error: e.name === 'TimeoutError' ? '转写超时' : '转写失败，请检查音频和网络' });
     }
   });
 }

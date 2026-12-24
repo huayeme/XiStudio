@@ -1,0 +1,1 @@
+{"name":"xistudio-stt","private":true,"type":"module","scripts":{"start":"node server.js","test":"node --test server.test.js"},"dependencies":{"@ai-sdk/openai":"4.0.144","ai":"7.1.20","zod":"4.6.7"}}
