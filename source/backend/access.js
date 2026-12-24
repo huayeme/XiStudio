@@ -130,11 +130,17 @@ export function createAccess(db) {
     if (req.method === 'GET' && path === '/api/me') {
       const id = sid || token();
       if (!sid) cookie(req, res, id, false);
-      json(res, 200, { setupRequired: !initialized.get(), authenticated: !!active, csrfToken: csrf(id), expires: active?.expires });
+      json(res, 200, { setupRequired: !initialized.get(), authenticated: !!active, csrfToken: csrf(id),
+        expiresInMs: active ? Math.max(0, active.expires - Date.now()) : undefined });
       return true;
     }
     const post = req.method === 'POST';
     const entry = post && (path === '/api/setup' || path === '/api/login');
+    if (!active && req.method === 'GET' && ['/', '/interface', '/interface/', '/interface/index.html'].includes(path)) {
+      res.writeHead(302, { Location: '/interface/login' });
+      res.end();
+      return true;
+    }
     if (!entry && !active) {
       json(res, 401, { code: 'UNAUTHORIZED' });
       return true;

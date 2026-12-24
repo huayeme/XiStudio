@@ -224,3 +224,8 @@ html[data-theme="light"] .xs-mobile-settings .ui-section {
   }
   .xs-mobile-settings .ui-kv-row > .ui-icon-btn { grid-row: 1 / span 2; align-self: center; }
 }
+
+.xs-access { height: 100%; }
+.xs-access-panel { --h-md: 44px; }
+.xs-access-form .ui-input { font-size: 1rem; }
+.xs-access-form .ui-input::placeholder { font-size: var(--fs-body); }

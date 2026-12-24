@@ -1,17 +1,6 @@
 import { i18n } from '../../interface/i18n/index.js';
 import { closeMenu, el } from '../../interface/components/index.js';
 
-function fitViewport() {
-  const viewport = window.visualViewport;
-  if (!viewport || viewport.scale !== 1) return;
-  const style = document.documentElement.style;
-  style.setProperty('--viewport-height', `${viewport.height}px`);
-  style.setProperty('--viewport-top', `${viewport.offsetTop}px`);
-}
-window.visualViewport?.addEventListener('resize', fitViewport);
-window.visualViewport?.addEventListener('scroll', fitViewport);
-fitViewport();
-
 function swipe(node, direction, run) {
   let start;
   node.addEventListener('touchstart', event => {

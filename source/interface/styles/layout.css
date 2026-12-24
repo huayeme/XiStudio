@@ -325,3 +325,27 @@ input.xs-sess-title {
 }
 .ui-row-control:has(:is(.xs-default-thinking, .xs-profile-name)) { width: var(--w-setting-short); }
 .ui-row-control :is(.xs-default-thinking, .xs-profile-name) { width: 100%; }
+
+.xs-access {
+  display: flex;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: var(--sp-6);
+}
+.xs-access-panel {
+  --h-md: var(--h-lg);
+  width: min(100%, 20rem);
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-8);
+}
+.xs-access-panel h1 { text-align: center; }
+.xs-access-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+}
+.xs-access-form label.t-body { margin-bottom: var(--sp-1); }
+.xs-access-form .ui-field-error:empty { display: none; }
+.xs-access-form .ui-input { min-width: 0; }

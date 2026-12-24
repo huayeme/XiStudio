@@ -1,3 +1,4 @@
+import { request } from './session.js';
 import { i18n } from '../interface/i18n/index.js';
 const errors = {
   BUSY: i18n.errors.busy,
@@ -10,14 +11,6 @@ const errors = {
 
 export function errorText(error) {
   return errors[error.message] || i18n.errors.connection;
-}
-
-async function request(path, data, signal) {
-  const response = await fetch('../api/' + path, data && {
-    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
-  });
-  if (!response.ok) throw new Error((await response.json()).code);
-  return response;
 }
 
 export const catalog = async () => (await request('models')).json();

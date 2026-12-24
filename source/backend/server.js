@@ -10,6 +10,11 @@ import { body, json } from './http.js';
 import { acquireInstance } from './instance.js';
 
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
+const publicModules = new Set([
+  '/frontend/main.js', '/frontend/access.js', '/frontend/session.js',
+  '/interface/components/index.js', '/interface/icons/index.js',
+  '/interface/i18n/index.js', '/interface/i18n/zh-CN.js',
+]);
 const statusCodes = { INVALID_INPUT: 400, NOT_FOUND: 404, BUSY: 409, CLOSED: 409, SEND_FAILED: 502 };
 
 async function serveFile(path, res) {
@@ -62,6 +67,12 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       return json(res, 403, { code: 'FORBIDDEN' });
     }
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+    if (req.method === 'GET') {
+      if (pathname === '/interface/login') return serveFile('/interface/index.html', res);
+      if (publicModules.has(pathname) || /^\/interface\/(?:styles|components|icons|fonts)\/[\w-]+\.(?:css|woff2)$/.test(pathname)) {
+        return serveFile(pathname, res);
+      }
+    }
     if (await access.handle(req, res, pathname)) return;
     if (req.method === 'GET' && !pathname.startsWith('/api/')) return serveFile(pathname, res);
     if (req.method === 'GET' && pathname === '/api/models') {

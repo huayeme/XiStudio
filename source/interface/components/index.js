@@ -163,7 +163,7 @@ export function createField(control, { error = '' } = {}) {
     inputTarget?.focus({ preventScroll: true });
     wrap.scrollIntoView({ block: 'nearest', container: 'nearest' });
   }
-  return { root: wrap, setError, fail };
+  return { root: wrap, errorElement: errEl, setError, fail };
 }
 
 export function createReadOnlyText({ label = '', text = '' } = {}) {
@@ -287,7 +287,7 @@ export function createAttachmentBar({ files = [], above = false } = {}) {
   return { root, addButton, addFiles, clear };
 }
 
-export function createPasswordInput({ placeholder = '', value = '' } = {}) {
+export function createPasswordInput({ placeholder = '', value = '', showLabel = i18n.ui.showPassword, hideLabel = i18n.ui.hidePassword } = {}) {
   const wrap = el('div', 'ui-input-wrap');
   const input = el('input', 'ui-input');
   input.type = 'password';
@@ -295,13 +295,13 @@ export function createPasswordInput({ placeholder = '', value = '' } = {}) {
   input.value = value;
   let visible = false;
   const toggle = createIconButton('eye', {
-    label: i18n.ui.showPassword,
+    label: showLabel,
     size: 'sm',
     onClick() {
       visible = !visible;
       input.type = visible ? 'text' : 'password';
       toggle.replaceChildren(iconEl(visible ? 'eyeOff' : 'eye'));
-      toggle.title = toggle.ariaLabel = visible ? i18n.ui.hidePassword : i18n.ui.showPassword;
+      toggle.title = toggle.ariaLabel = visible ? hideLabel : showLabel;
     },
   });
   toggle.classList.add('ui-input-action');

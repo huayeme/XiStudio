@@ -25,7 +25,15 @@ test(fixture.access, { timeout: 30000 }, async t => {
   assert.equal(guest.setupRequired, true);
   assert.ok(!JSON.stringify(guest).includes(code));
   const old = client.cookie;
-  for (const path of ['/', '/interface/', '/interface/index.html', '/frontend/app.js', '/api/chats', '/api/chat', '/api/models']) {
+  for (const path of ['/', '/interface', '/interface/', '/interface/index.html']) {
+    const response = await client.request(path);
+    assert.equal(response.status, 200);
+    assert.equal(response.url, base + '/interface/login');
+  }
+  for (const path of ['/frontend/access.js', '/frontend/session.js', '/frontend/main.js', '/interface/components/index.js']) {
+    assert.equal((await client.request(path)).status, 200);
+  }
+  for (const path of ['/frontend/app.js', '/frontend/chat.js', '/frontend/features/settings.js', '/api/chats', '/api/chat', '/api/models']) {
     assert.equal((await client.request(path)).status, 401);
   }
   for (const path of ['send', 'stop', 'provider-login', 'provider-answer', 'provider-key', 'provider-logout', 'default-model']) {
@@ -46,6 +54,7 @@ test(fixture.access, { timeout: 30000 }, async t => {
   const active = await client.state();
   assert.equal(active.setupRequired, false);
   assert.equal(active.authenticated, true);
+  assert.ok(active.expiresInMs > 0 && active.expiresInMs <= 7 * 86400000);
   assert.notEqual(active.csrfToken, guest.csrfToken);
   assert.equal((await client.request('/frontend/app.js')).status, 200);
   assert.equal((await client.request('/api/setup', data)).status, 409);

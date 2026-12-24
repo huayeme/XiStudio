@@ -1,3 +1,4 @@
+import { readSession } from './session.js';
 import { i18n } from '../interface/i18n/index.js';
 
 const root = document.documentElement;
@@ -12,6 +13,16 @@ const phone = !desktopSafari && (compact.matches ||
 root.toggleAttribute('data-mobile', phone);
 root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 if (phone) {
+  function fitViewport() {
+    const viewport = window.visualViewport;
+    if (!viewport || viewport.scale !== 1) return;
+    const style = document.documentElement.style;
+    style.setProperty('--viewport-height', `${viewport.height}px`);
+    style.setProperty('--viewport-top', `${viewport.offsetTop}px`);
+  }
+  window.visualViewport?.addEventListener('resize', fitViewport);
+  window.visualViewport?.addEventListener('scroll', fitViewport);
+  fitViewport();
   const sheet = document.getElementById('mobileStyles');
   await new Promise((resolve, reject) => {
     sheet.onload = resolve;
@@ -19,6 +30,15 @@ if (phone) {
     sheet.disabled = false;
   });
 }
-const layout = phone ? await import('./mobile/mobile.js') : await import('./desktop/desktop.js');
-const { mountApp } = await import('./app.js');
-mountApp(document.getElementById('app'), layout, compact);
+const app = document.getElementById('app');
+const { showAccess, showRetry } = await import('./access.js');
+async function start() {
+  const state = await readSession();
+  if (!state.authenticated) return showAccess(app, state.setupRequired);
+  if (location.pathname === '/interface/login') return location.replace('./');
+  const layout = phone ? await import('./mobile/mobile.js') : await import('./desktop/desktop.js');
+  const { mountApp } = await import('./app.js');
+  mountApp(app, layout, compact);
+}
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+start().catch(() => showRetry(app));
