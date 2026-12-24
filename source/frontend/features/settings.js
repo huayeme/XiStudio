@@ -187,6 +187,7 @@ export function createSettings({
     label: p.name,
     items: enabledModels(p).map(m => ({
       value: p.id + '/' + m.id,
+      levels: m.thinking ? THINKING_LEVEL_OPTIONS.filter(option => m.levels.includes(option.value)) : [],
       label: m.name || m.id, ref: { provider: p.id, id: m.id },
     })),
   })).filter(group => group.items.length);

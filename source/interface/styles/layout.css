@@ -350,7 +350,11 @@ input.xs-sess-title {
   justify-content: space-between;
   padding: var(--sp-1) var(--sp-2) 0 var(--sp-4);
 }
-.xs-code pre { overflow-x: auto; margin: 0; padding: var(--sp-1) var(--sp-4) var(--sp-3); line-height: 1.55; }
+.xs-msg-ai :is(p, td, th) code { background: var(--bg-code); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
+.xs-msg-ai .ui-details-body { overflow-wrap: anywhere; line-height: 1.6; font-weight: var(--fw-regular); }
+.xs-msg-ai .ui-details-body pre { margin: var(--sp-1) 0; white-space: pre-wrap; }
+.xs-msg-ai .ui-details-badge { max-width: 60%; overflow: hidden; }
+.xs-code pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: var(--sp-1) var(--sp-4) var(--sp-3); line-height: 1.55; }
 .xs-msg-actions {
   display: flex;
   align-items: center;

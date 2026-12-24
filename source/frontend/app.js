@@ -1,5 +1,6 @@
 import { i18n } from '../interface/i18n/index.js';
 import { logoutSite } from './session.js';
+import { renderAnswer, updateAnswer } from './features/answer.js';
 import * as chats from './chat.js';
 import { unavailable } from './unavailable.js';
 import {
@@ -102,8 +103,9 @@ export function mountApp(app, layout, compact, preferences) {
     const wasRunning = item.generation === 'running' && item.turns;
     item.loading = true;
     try {
-      const { messages, busy, model } = await chats.historyOf(item.id);
+      const { messages, busy, model, thinking } = await chats.historyOf(item.id);
       item.model = model;
+      item.thinking ??= thinking;
       item.turns = chats.toTurns(messages);
       item.generation = busy ? 'running' : 'done';
       if (busy) item.poll = setTimeout(() => refresh(item), 1500);
@@ -134,7 +136,7 @@ export function mountApp(app, layout, compact, preferences) {
     clearTimeout(item.poll);
     const quote = item.quoteDraft;
     const question = quote ? `> ${quote}\n\n${text}` : text;
-    const turn = { question, attachments: files, answer: '', pending: true };
+    const turn = { question, attachments: files, answer: '', parts: [], pending: true };
     attachmentDrafts.get(item).clear();
     item.turns ??= [];
     item.turns.push(turn);
@@ -152,20 +154,21 @@ export function mountApp(app, layout, compact, preferences) {
       const tokens = await chats.upload(files, item.id, item.upload.signal);
       item.upload.signal.throwIfAborted();
       delete item.upload;
-      const result = await chats.send(item.id ?? null, question, choice.ref, item.initialPrompt, tokens, id => {
+      const result = await chats.send(item.id ?? null, question, choice.ref, item.initialPrompt, tokens, item.thinking, id => {
         delete item.initialPrompt;
         item.id = id;
         item.accepted = true;
         if (item === activeSession) remember();
         if (item.stopRequested) stopReply(item);
-      }, delta => {
-        turn.answer += delta;
-        if (item !== activeSession) return;
+      }, event => {
+        const part = chats.applyEvent(turn, event);
+        if (item !== activeSession || !part) return;
         const atBottom = chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight < 48;
-        chatBody.querySelector('.xs-msg-ai:last-child p').firstChild.data = turn.answer;
+        updateAnswer(turn, part, appearance);
         if (atBottom) chatBody.scrollTop = chatBody.scrollHeight;
       });
       item.model = result.model;
+      item.thinking = result.thinking;
       item.selection = null;
       item.turns = chats.toTurns(result.messages);
       item.generation = result.status;
@@ -568,64 +571,6 @@ export function mountApp(app, layout, compact, preferences) {
     editor.scrollIntoView({ block: 'nearest', container: 'nearest', behavior: 'instant' });
   }
 
-  function messageText(parts) {
-    return parts.filter(part => !part.matches('details'))
-      .map(part => (part.querySelector('pre') || part).innerText).join('\n\n');
-  }
-
-  function addCodeHeader(code, language, onClick = event => copyText(code.querySelector('pre').textContent, { button: event.currentTarget })) {
-    const header = el('div', 'xs-code-head');
-    const copy = createIconButton('copy', { label: i18n.chat.copyCode, size: 'sm', onClick });
-    header.append(el('span', 't-caption', language), copy);
-    code.prepend(header);
-  }
-
-  function renderAnswer(turn) {
-    const answer = turn.answer || '';
-    if (turn.pending) {
-      const paragraph = el('p', 't-body');
-      paragraph.append(document.createTextNode(answer), el('span', 'xs-cursor'));
-      return [paragraph];
-    }
-    const parts = [];
-    const lines = answer.split(/\r?\n/);
-    const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
-    const text = [];
-    function flush() {
-      const value = text.join('\n').replace(/^\n+|\n+$/g, '');
-      if (value) parts.push(el('p', 't-body', value));
-      text.length = 0;
-    }
-    for (let i = 0; i < lines.length; i++) {
-      const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
-      if (fence) {
-        flush();
-        const end = new RegExp(`^ {0,3}${fence[1][0]}{${fence[1].length},}\\s*$`);
-        const start = i + 1;
-        while (++i < lines.length && !end.test(lines[i])) {}
-        const code = el('div', 'xs-code');
-        code.append(el('pre', '', lines.slice(start, i).join('\n')));
-        addCodeHeader(code, fence[2].trim());
-        parts.push(code);
-      } else if (lines[i].includes('|') && lines[i + 1]?.includes('|') &&
-          cells(lines[i + 1]).every(cell => /^:?-{3,}:?$/.test(cell)) && cells(lines[i]).length === cells(lines[i + 1]).length) {
-        flush();
-        const table = el('table', 'ui-table');
-        const head = table.createTHead().insertRow();
-        for (const cell of cells(lines[i])) head.append(el('th', '', cell));
-        const body = table.createTBody();
-        i++;
-        while (lines[i + 1]?.includes('|')) {
-          const row = body.insertRow();
-          for (const cell of cells(lines[++i])) row.append(el('td', '', cell));
-        }
-        parts.push(table);
-      } else text.push(lines[i]);
-    }
-    flush();
-    return parts;
-  }
-
   function appendTurn(stream, turn, ...content) {
     const user = el('div', 'xs-msg-user t-body');
     const promptText = el('span', '', turn.question);
@@ -649,14 +594,14 @@ export function mountApp(app, layout, compact, preferences) {
     const replyActions = el('div', 'xs-msg-actions');
     const quoteReply = createIconButton('quote', {
       label: i18n.chat.quoteReply, size: 'sm',
-      onClick: () => setQuote(messageText(content)),
+      onClick: () => setQuote(turn.answer),
     });
     const regenerateReply = createIconButton('refresh', {
       label: i18n.chat.regenerate, size: 'sm', onClick: unavailable,
     });
     const forkReply = createIconButton('fork', { label: i18n.chat.branchReply, size: 'sm', onClick: unavailable });
     replyActions.append(
-      createIconButton('copy', { label: i18n.chat.copyReply, size: 'sm', onClick: e => copyText(messageText(content), { button: e.currentTarget }) }),
+      createIconButton('copy', { label: i18n.chat.copyReply, size: 'sm', onClick: e => copyText(turn.answer, { button: e.currentTarget }) }),
       quoteReply, regenerateReply, forkReply,
     );
     reply.append(...content, replyActions);
@@ -775,18 +720,12 @@ export function mountApp(app, layout, compact, preferences) {
       openPopoverMenu({
         trigger: thinkBtn,
         above: true,
-        value: 'auto',
-        groups: [{
-          items: [
-            { value: 'auto', label: i18n.chat.auto },
-            { value: 'off', label: i18n.chat.close },
-            { value: 'low', label: i18n.chat.low },
-            { value: 'medium', label: i18n.chat.medium },
-            { value: 'high', label: i18n.chat.high },
-            { value: 'xhigh', label: i18n.chat.extraHigh },
-          ],
-        }],
-        onSelect: unavailable,
+        value: item.thinking ?? 'auto',
+        groups: [{ items: [{ value: 'auto', label: i18n.chat.auto }, ...availability.choice.levels] }],
+        onSelect({ value }) {
+          item.thinking = value;
+          syncModel();
+        },
       });
     };
 
@@ -805,6 +744,12 @@ export function mountApp(app, layout, compact, preferences) {
       availability = composerModel(item.selection ?? item.model);
       modelBtn.setAttribute('aria-haspopup', availability.groups ? 'listbox' : 'dialog');
       modelLabel.textContent = availability.label;
+      const levels = availability.choice?.levels;
+      const selected = levels?.find(option => option.value === item.thinking);
+      if (item.thinking && levels && !selected) item.thinking = 'auto';
+      thinkLabel.textContent = selected?.label ?? i18n.chat.auto;
+      thinkBtn.hidden = !levels?.length;
+      thinkBtn.disabled = item.loading || item.generation === 'running';
       modelBtn.title = availability.hint || i18n.chat.selectModel;
       ta.placeholder = availability.hint || placeholder;
       syncSendState();
@@ -861,7 +806,7 @@ export function mountApp(app, layout, compact, preferences) {
 
       const stream = el('div', 'xs-stream');
       for (const turn of activeSession.turns ?? []) {
-        const actions = appendTurn(stream, turn, ...renderAnswer(turn));
+        const actions = appendTurn(stream, turn, ...renderAnswer(turn, appearance));
         actions.hidden = !!turn.pending || !turn.answer;
       }
       if (!activeSession.turns) stream.append(el('p', 't-caption', activeSession.loading ? i18n.chat.loading : i18n.chat.loadFailed));

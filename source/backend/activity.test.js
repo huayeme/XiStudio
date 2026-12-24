@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { signedIn } from '../../tests/access.js';
+import { setupModel } from '../../tests/model.js';
+import { fixture } from '../../tests/i18n/index.js';
+
+test(fixture.activity, { timeout: 30000 }, async t => {
+  const { root, cwd, requests } = await setupModel(t);
+  await writeFile(join(cwd, 'sample.txt'), fixture.hello);
+  const request = await signedIn(t, { defaultWorkspace: cwd, dataDir: root });
+  const model = { provider: 'fixture', id: 'alt/model' };
+  const send = async (id, text, thinking) => {
+    const response = await request('/api/send', { id, text, model, thinking });
+    return (await response.text()).trim().split('\n').map(JSON.parse);
+  };
+  assert.equal((await send(null, fixture.hello, 'bad'))[0].code, 'INVALID_INPUT');
+  const events = await send(null, 'simulate-tool', 'high');
+  const { id } = events[0];
+  const end = events.at(-1);
+  assert.equal(end.status, 'done', JSON.stringify(events));
+  assert.equal(requests[0].reasoning_effort, 'high');
+  assert.equal(end.thinking, 'high');
+  assert.equal(events.find(e => e.type === 'thinking').text, fixture.thought);
+  assert.equal(events.find(e => e.type === 'tool').name, 'read');
+  assert.equal(events.find(e => e.type === 'result' && e.status === 'done').text, fixture.hello);
+  assert.deepEqual(end.messages.map(m => m.role), ['user', 'thinking', 'tool', 'assistant']);
+  assert.equal(end.messages[2].args.path, 'sample.txt');
+  assert.equal(end.messages[2].text, fixture.hello);
+  assert.equal(end.messages[3].text, fixture.formatted);
+  const { openChat } = await import('../adapter/index.js');
+  await (await openChat(cwd, id)).close();
+  const saved = await (await request('/api/chat?id=' + id)).json();
+  assert.deepEqual(saved.messages, end.messages);
+  assert.equal(saved.thinking, 'high');
+  const failure = await send(id, 'simulate-tool missing', 'off');
+  assert.equal(failure.at(-1).messages.at(-2).status, 'failed');
+  assert.equal(requests.at(-1).reasoning_effort, undefined);
+  await send(id, fixture.hello, 'auto');
+  assert.equal(requests.at(-1).reasoning_effort, 'medium');
+});

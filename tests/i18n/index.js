@@ -1,4 +1,7 @@
 export const fixture = {
+  activity: 'stream thinking and tool execution, restore ordered history and apply session reasoning levels',
+  thought: '检查测试文件',
+  formatted: '**read** 和 `sample.txt` <img src=x onerror=alert(1)>\n\n```python\nprint("' + 'x'.repeat(100) + '")\n```',
   voiceFile: 'encode PCM recording as WAV and transcribe with the selected model',
   voiceLive: 'publish incremental speech and replace it with the final correction',
   voiceSettings: 'isolate voice credentials, validate modes and authorize voice sockets',

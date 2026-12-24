@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { agentRuntime } from './runtime.js';
 
 const { sdk, agentDir } = await agentRuntime();
+const { getSupportedThinkingLevels } = await import('@earendil-works/pi-ai/compat');
 const { createAgentSession, DefaultResourceLoader, SessionManager, ModelRuntime, SettingsManager } = sdk;
 
 function settingsFor(cwd) {
@@ -44,22 +45,65 @@ async function originalImage(file) {
   } finally { await handle.close(); }
 }
 
-function messages(manager) {
+const thinkingEntry = 'xistudio.thinking';
+
+function output(content) {
+  if (typeof content === 'string') return content;
+  return (content ?? []).map(part => part.type === 'text' ? part.text : part.type === 'image' ? i18n.settings.image : '').join('\n');
+}
+
+function messages(manager, busy) {
+  const tools = new Map();
   return manager.getBranch().flatMap((entry, index, branch) => {
     if (entry.type !== 'message') return [];
-    const { role, timestamp, content } = entry.message;
-    if (role !== 'user' && role !== 'assistant') return [];
-    const previous = branch[index - 1];
-    if (role === 'user' && previous?.type === 'custom' && previous.customType === attachmentEntry) {
-      const { text, attachments } = previous.data;
-      return [{ role, timestamp, text, attachments }];
+    const { role, timestamp, content, toolCallId, isError } = entry.message;
+    if (role === 'user') {
+      tools.clear();
+      const previous = branch[index - 1];
+      if (previous?.type === 'custom' && previous.customType === attachmentEntry) {
+        const { text, attachments } = previous.data;
+        return [{ role, timestamp, text, attachments }];
+      }
+      return [{ role, timestamp, text: output(content) }];
     }
-    const text = typeof content === 'string' ? content :
-      content.filter(part => part.type === 'text').map(part => part.text).join('');
-    return text ? [{ role, text, timestamp }] : [];
+    if (role === 'toolResult') {
+      const tool = tools.get(toolCallId);
+      if (tool) Object.assign(tool, { text: output(content), status: isError ? 'failed' : 'done' });
+      tools.delete(toolCallId);
+      return [];
+    }
+    if (role !== 'assistant') return [];
+    return content.flatMap(part => {
+      if (part.type === 'text' && part.text) return [{ role, text: part.text, timestamp }];
+      if (part.type === 'thinking' && !part.redacted && part.thinking) {
+        return [{ role: 'thinking', text: part.thinking, timestamp }];
+      }
+      if (part.type !== 'toolCall') return [];
+      const tool = { role: 'tool', id: part.id, name: part.name, args: part.arguments,
+        text: '', status: busy ? 'running' : 'stopped', timestamp };
+      tools.set(part.id, tool);
+      return [tool];
+    });
   });
 }
 
+function activity(event) {
+  const id = event.toolCallId;
+  if (event.type === 'tool_execution_start') {
+    return { type: 'tool', id, name: event.toolName, args: event.args, status: 'running', text: '' };
+  }
+  if (event.type === 'tool_execution_update' || event.type === 'tool_execution_end') {
+    const status = event.type === 'tool_execution_update' ? 'running' : event.isError ? 'failed' : 'done';
+    return { type: 'result', id, status, text: output((event.result ?? event.partialResult)?.content) };
+  }
+  if (event.type !== 'message_update') return;
+  const part = event.assistantMessageEvent;
+  if (part.type === 'thinking_delta' && !part.partial.content[part.contentIndex]?.redacted) {
+    return { type: 'thinking', text: part.delta };
+  }
+}
+
+export class InvalidThinkingLevel extends Error {}
 export class ProviderAuthError extends Error {}
 
 async function connect(cwd, manager) {
@@ -90,13 +134,15 @@ async function connect(cwd, manager) {
   await resourceLoader.reload();
   settingsManager.applyOverrides({ images: { autoResize: false } });
   const { session } = await createAgentSession({ cwd, agentDir, sessionManager: manager, settingsManager, resourceLoader });
+  let thinking = manager.getBranch().findLast(entry => entry.type === 'custom' && entry.customType === thinkingEntry)?.data ?? 'auto';
   let run = null;
   return {
     id: session.sessionId,
     get model() { return ref(session.model); },
     get busy() { return run !== null || !session.isIdle; },
-    history: () => messages(manager),
-    async send(text, onDelta, selection, prompts, files) {
+    get thinking() { return thinking; },
+    history() { return messages(manager, this.busy); },
+    async send(text, onDelta, selection, prompts, files, level, onActivity) {
       instructions = prompts;
       run = 'sending';
       let reason, rejected, unsubscribe, earlyAbort;
@@ -105,6 +151,16 @@ async function connect(cwd, manager) {
           const model = session.modelRuntime.getModel(selection.provider, selection.id);
           if (!model) throw new Error(i18n.errors.unknownModel);
           await session.setModel(model, { persist: false });
+        }
+        const model = session.model;
+        const available = session.getAvailableThinkingLevels();
+        const selected = level ?? (available.includes(thinking) ? thinking : 'auto');
+        if (selected !== 'auto' && !available.includes(selected)) throw new InvalidThinkingLevel();
+        const defaultLevel = model && settingsManager.getModelThinkingLevel(model.provider, model.id);
+        session.setThinkingLevel(selected === 'auto' ? defaultLevel ?? settingsManager.getDefaultThinkingLevel() ?? 'medium' : selected);
+        if (thinking !== selected) {
+          manager.appendCustomEntry(thinkingEntry, selected);
+          thinking = selected;
         }
         const images = [];
         let metadata;
@@ -131,6 +187,9 @@ async function connect(cwd, manager) {
           }
           if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_delta') {
             onDelta(event.assistantMessageEvent.delta);
+          } else {
+            const update = activity(event);
+            if (update) onActivity(update);
           }
         });
         await session.prompt(input, {
@@ -192,7 +251,7 @@ export function catalog(cwd) {
       if (p.auth?.apiKey?.login) supports.push('apikey');
       const models = runtime.getModels(p.id).map(m => ({
         id: m.id, name: m.name || m.id, contextWindow: m.contextWindow, maxTokens: m.maxTokens,
-        thinking: !!m.reasoning, image: m.input.includes('image'),
+        thinking: !!m.reasoning, levels: getSupportedThinkingLevels(m), image: m.input.includes('image'),
         enabled: available.has(JSON.stringify([p.id, m.id])),
       }));
       const connected = !!cwd && (runtime.hasConfiguredAuth(p.id) || models.some(m => m.enabled));

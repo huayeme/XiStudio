@@ -22,6 +22,11 @@ const publicModules = new Set([
 const statusCodes = { INVALID_INPUT: 400, NOT_FOUND: 404, BUSY: 409, NO_MODEL: 409, MODEL_UNAVAILABLE: 409, CLOSED: 409, SEND_FAILED: 502 };
 
 async function serveFile(path, res) {
+  if (path === '/frontend/marked.js') {
+    const file = await readFile(new URL(import.meta.resolve('marked')));
+    res.writeHead(200, { 'Content-Type': types.js });
+    return res.end(file);
+  }
   if (path === '/' || path === '/interface') {
     res.writeHead(302, { Location: './interface/' });
     return res.end();
@@ -52,7 +57,7 @@ function allowedRequest(req) {
 export async function createSite({ defaultWorkspace, dataDir }) {
   const workspace = await realpath(defaultWorkspace);
   if (!(await stat(workspace)).isDirectory()) throw new Error(i18n.server.invalidDirectory);
-  const { ChatError, checkModel, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } = await import('../adapter/index.js');
+  const { ChatError, checkModel, validThinking, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } = await import('../adapter/index.js');
   const { createLogins } = await import('./login.js');
   const logins = createLogins();
   const running = new Map();
@@ -110,17 +115,17 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     }
     if (req.method === 'GET' && pathname === '/api/chat') {
       const chat = await openChat(workspace, searchParams.get('id'));
-      try { return json(res, 200, { busy: chat.busy, model: chat.model, messages: chat.history() }); }
+      try { return json(res, 200, { busy: chat.busy, model: chat.model, thinking: chat.thinking, messages: chat.history() }); }
       finally { releaseLater(chat); }
     }
     if (req.method !== 'POST' || !['/api/send', '/api/stop'].includes(pathname)) {
       return json(res, 404, { code: 'NOT_FOUND' });
     }
-    const { id, text, model, initialPrompt, attachments = [] } = await body(req) ?? {};
+    const { id, text, model, thinking, initialPrompt, attachments = [] } = await body(req) ?? {};
     const send = pathname === '/api/send';
     const validId = (send && id === null) || (typeof id === 'string' && id.length > 0);
     const invalidPrompt = initialPrompt !== undefined && (!send || id !== null || !validPrompt(initialPrompt));
-    if (invalidPrompt || !validId || (send && (typeof text !== 'string' || (!text.trim() && !attachments?.length)))) {
+    if ((thinking !== undefined && !validThinking(thinking)) || invalidPrompt || !validId || (send && (typeof text !== 'string' || (!text.trim() && !attachments?.length)))) {
       return json(res, 400, { code: 'INVALID_INPUT' });
     }
     if (send) await checkModel(model);
@@ -149,8 +154,8 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       push({ type: 'chat', id: chat.id });
       running.set(chat.id, { id: chat.id, title: (text.trim() || batch.files[0].name).slice(0, 64), updatedAt: Date.now() });
       try {
-        const status = await chat.send(text, delta => push({ type: 'delta', text: delta }), model, instructions, batch.files);
-        push({ type: 'end', status, model: chat.model, messages: chat.history() });
+        const status = await chat.send(text, delta => push({ type: 'delta', text: delta }), model, instructions, batch.files, thinking, push);
+        push({ type: 'end', status, model: chat.model, thinking: chat.thinking, messages: chat.history() });
       } finally { running.delete(chat.id); }
       res.end();
     } finally { releaseLater(chat); }

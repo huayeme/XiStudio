@@ -52,11 +52,11 @@ export async function upload(files, id, signal) {
   return tokens;
 }
 
-export async function send(id, text, model, initialPrompt, attachments, onId, onDelta) {
-  const response = await request('send', { id, text, model, initialPrompt, attachments });
+export async function send(id, text, model, initialPrompt, attachments, thinking, onId, onEvent) {
+  const response = await request('send', { id, text, model, initialPrompt, attachments, thinking });
   return readStream(response, event => {
     if (event.type === 'chat') onId(event.id);
-    if (event.type === 'delta') onDelta(event.text);
+    else onEvent(event);
   });
 }
 
@@ -75,14 +75,34 @@ async function readStream(response, onEvent) {
   throw new Error('DISCONNECTED');
 }
 
+export function applyEvent(turn, event) {
+  if (event.type === 'result') {
+    const tool = turn.parts.findLast(part => part.role === 'tool' && part.id === event.id);
+    if (tool) Object.assign(tool, { status: event.status, text: event.text });
+    return tool;
+  }
+  const role = event.type === 'delta' ? 'assistant' : event.type;
+  if (role === 'assistant') turn.answer += event.text;
+  const last = turn.parts.at(-1);
+  if (role !== 'tool' && last?.role === role) {
+    last.text += event.text;
+    return last;
+  }
+  const part = { ...event, role };
+  turn.parts.push(part);
+  return part;
+}
+
 export function toTurns(messages) {
   const turns = [];
-  for (const { role, text, attachments } of messages) {
-    if (role === 'user') turns.push({ question: text, attachments, answer: '' });
+  for (const message of messages) {
+    const { role, text, attachments } = message;
+    if (role === 'user') turns.push({ question: text, attachments, answer: '', parts: [] });
     else {
-      if (!turns.length) turns.push({ answer: '' });
+      if (!turns.length) turns.push({ answer: '', parts: [] });
       const turn = turns.at(-1);
-      turn.answer += (turn.answer ? '\n\n' : '') + text;
+      turn.parts.push(message);
+      if (role === 'assistant') turn.answer += (turn.answer ? '\n\n' : '') + text;
     }
   }
   return turns;

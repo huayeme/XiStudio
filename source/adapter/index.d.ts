@@ -5,21 +5,27 @@ export interface ChatSummary {
 }
 
 export interface Attachment { token: string; name: string; type: string; size: number }
-export interface ChatMessage {
+export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export type Thinking = ThinkingLevel | 'auto';
+export function validThinking(level: unknown): level is Thinking;
+type Tool = { id: string; name: string; args: Record<string, unknown>; status: 'running' | 'done' | 'failed' | 'stopped' };
+export type Activity = { type: 'thinking'; text: string } | ({ type: 'tool'; text: string } & Tool)
+  | ({ type: 'result'; text: string } & Pick<Tool, 'id' | 'status'>);
+export type ChatMessage = {
   attachments?: Attachment[];
-  role: 'user' | 'assistant';
   text: string;
   timestamp: number;
-}
+} & ({ role: 'user' | 'assistant' | 'thinking' } | ({ role: 'tool' } & Tool));
 
 export interface ChatInstructions { system?: string; project?: string; session?: string }
 
 export interface Chat {
   readonly id: string;
   readonly busy: boolean;
+  readonly thinking: Thinking;
   readonly model: ModelRef | null;
   history(): ChatMessage[];
-  send(text: string, onDelta?: (text: string) => void, model?: ModelRef | null, instructions?: ChatInstructions, files?: (Attachment & { path: string })[]): Promise<'done' | 'stopped' | 'truncated'>;
+  send(text: string, onDelta?: (text: string) => void, model?: ModelRef | null, instructions?: ChatInstructions, files?: (Attachment & { path: string })[], level?: Thinking, onActivity?: (event: Activity) => void): Promise<'done' | 'stopped' | 'truncated'>;
   stop(): Promise<void>;
   close(): Promise<void>;
 }
@@ -48,7 +54,7 @@ export interface Catalog {
     connected: boolean; authMode?: 'oauth' | 'apikey'; removable: boolean;
     models: Array<{
       id: string; name: string; contextWindow: number; maxTokens: number;
-      thinking: boolean; image: boolean; enabled: boolean;
+      thinking: boolean; levels: ThinkingLevel[]; image: boolean; enabled: boolean;
     }>;
   }>;
 }

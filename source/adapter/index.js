@@ -14,6 +14,7 @@ export class ChatError extends Error {
 async function invoke(operation, action) {
   try { return await action(); }
   catch (error) {
+    if (error instanceof engine.InvalidThinkingLevel) throw new ChatError('INVALID_INPUT', operation);
     if (error instanceof engine.ProviderAuthError) throw new ChatError('PROVIDER_AUTH', operation);
     throw new ChatError(operation === 'send' ? 'SEND_FAILED' : 'ENGINE_FAILED', operation);
   }
@@ -66,19 +67,21 @@ function handle(instance, key) {
   return Object.freeze({
     id: instance.id,
     get model() { check('model'); return instance.model; },
+    get thinking() { check('history'); return instance.thinking; },
     get busy() { return !closed && instance.busy; },
     history() {
       check('history');
       try { return instance.history(); }
       catch { throw new ChatError('ENGINE_FAILED', 'history'); }
     },
-    async send(text, onDelta = () => {}, model = null, instructions = {}, files = []) {
+    async send(text, onDelta = () => {}, model = null, instructions = {}, files = [], level, onActivity = () => {}) {
       check('send');
       if (instance.busy) throw new ChatError('BUSY', 'send');
       if (!instructions || typeof instructions !== 'object' || Array.isArray(instructions) ||
           Object.entries(instructions).some(([name, value]) => !['system', 'project', 'session'].includes(name) || typeof value !== 'string')) {
         throw new ChatError('INVALID_INPUT', 'send');
       }
+      if (typeof onActivity !== 'function' || (level !== undefined && !validThinking(level))) throw new ChatError('INVALID_INPUT', 'send');
       if (!Array.isArray(files) || files.some(file => !file || typeof file.path !== 'string' || !isAbsolute(file.path))) {
         throw new ChatError('INVALID_INPUT', 'send');
       }
@@ -87,7 +90,9 @@ function handle(instance, key) {
       }
       return invoke('send', () => instance.send(text, delta => {
         try { onDelta(delta); } catch { onDelta = () => {}; }
-      }, model, instructions, files));
+      }, model, instructions, files, level, event => {
+        try { onActivity(event); } catch { onActivity = () => {}; }
+      }));
     },
     async stop() {
       check('stop');
@@ -101,6 +106,10 @@ function handle(instance, key) {
       await invoke('close', () => instance.close());
     },
   });
+}
+
+export function validThinking(level) {
+  return ['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(level);
 }
 
 function validModel(model) {
