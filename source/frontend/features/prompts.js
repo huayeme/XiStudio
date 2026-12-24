@@ -1,27 +1,23 @@
 import { i18n } from '../../interface/i18n/index.js';
 import { unavailable } from '../unavailable.js';
 import {
-  setFormActions, createButton, createFormSection, createIconButton, createReadOnlyText,
+  setFormActions, createButton, createFormSection, createIconButton,
   createSwitch, createSwitchRow, el,
 } from '../../interface/components/index.js';
 
-function renderPromptInput(body, label, draft, { rows, onChange }) {
+function renderPromptInput(body, label, draft, rows) {
   const input = el('textarea', 'ui-textarea');
   input.ariaLabel = label;
   input.rows = rows;
   input.maxLength = 100000;
   input.value = draft.body;
   input.disabled = !draft.enabled;
-  input.oninput = () => {
-    draft.body = input.value;
-    onChange?.();
-  };
+  input.oninput = () => { draft.body = input.value; };
   const toggle = createSwitch({
     label: i18n.prompts.enable(label), checked: draft.enabled,
     onChange(enabled) {
       draft.enabled = enabled;
       input.disabled = !enabled;
-      onChange?.();
     },
   });
   const section = createFormSection(label, { actions: toggle.root });
@@ -30,52 +26,15 @@ function renderPromptInput(body, label, draft, { rows, onChange }) {
   return draft.enabled ? input : toggle.input;
 }
 
-function renderProjectPrompt(body, draft, sources) {
-  const combinedSection = createFormSection(i18n.prompts.combined);
-  const output = createReadOnlyText({ label: i18n.prompts.combined });
-  combinedSection.append(output);
-
-  function updateCombinedPrompt() {
-    const parts = [
-      draft.enabled && draft.body.trim(),
-      ...sources.filter(file => draft.files[file.path]).map(file => file.text),
-    ];
-    output.textContent = parts.filter(Boolean).join('\n') || i18n.prompts.empty;
-  }
-
-  renderPromptInput(body, i18n.prompts.projectInstructions, draft, { rows: 3, onChange: updateCombinedPrompt });
-  for (const [index, file] of sources.entries()) {
-    const label = i18n.prompts.use(file.label);
-    const content = createReadOnlyText({ label: i18n.prompts.readOnly(file.label), text: file.text });
-    content.id = 'workspace-prompt-file-' + index;
-    content.hidden = !draft.files[file.path];
-    const include = createSwitch({
-      label,
-      checked: draft.files[file.path],
-      onChange(value) {
-        draft.files[file.path] = value;
-        content.hidden = !value;
-        updateCombinedPrompt();
-      },
-    });
-    include.input.setAttribute('aria-controls', content.id);
-    const section = createFormSection(label, { actions: include.root });
-    section.append(content);
-    body.append(section);
-  }
-  body.append(combinedSection);
-  updateCombinedPrompt();
-}
-
-export function openPromptPage(modal, prompt, sources) {
-  const title = sources ? i18n.prompts.project : i18n.prompts.system;
+export function openPromptPage(modal, prompt, scope) {
+  const title = i18n.prompts[scope];
+  const label = scope === 'project' ? i18n.prompts.projectInstructions : i18n.prompts.systemInstructions;
   const draft = structuredClone(prompt);
   const isDirty = () => JSON.stringify(draft) !== JSON.stringify(prompt);
   modal.pushSubpage({
     title, isDirty,
-    render(body, ctx) {
-      if (sources) renderProjectPrompt(body, draft, sources);
-      else renderPromptInput(body, i18n.prompts.systemInstructions, draft, { rows: 16 });
+    render(body) {
+      renderPromptInput(body, label, draft, 16);
 
       const save = createButton(i18n.prompts.save, {
         variant: 'submit',
@@ -110,7 +69,7 @@ export function openSessionSettings(item, confirmDiscard) {
     tools: item.tools ?? {},
   };
   const draft = structuredClone(initial);
-  const field = renderPromptInput(body, i18n.prompts.conversation, draft.prompt, { rows: 3 });
+  const field = renderPromptInput(body, i18n.prompts.conversation, draft.prompt, 3);
   const tools = createFormSection(i18n.prompts.tools);
   for (const { name, description } of item.toolCatalog ?? []) {
     const row = createSwitchRow(name, {

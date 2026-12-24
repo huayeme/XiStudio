@@ -244,10 +244,6 @@ export default {
   },
   prompts: {
     enable: label => `启用${label}`,
-    use: label => `使用${label}`,
-    readOnly: label => `${label} 正文（只读）`,
-    combined: '合并后的提示词',
-    empty: '暂无内容',
     projectInstructions: '项目指令',
     project: '项目提示词',
     system: '系统提示词',

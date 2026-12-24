@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { agentRuntime } from './runtime.js';
 
 const { sdk, agentDir } = await agentRuntime();
-const { createAgentSession, SessionManager, ModelRuntime, SettingsManager } = sdk;
+const { createAgentSession, DefaultResourceLoader, SessionManager, ModelRuntime, SettingsManager } = sdk;
 
 function settingsFor(cwd) {
   return SettingsManager.create(cwd, agentDir, { projectTrusted: false });
@@ -45,7 +45,15 @@ function messages(manager) {
 export class ProviderAuthError extends Error {}
 
 async function connect(cwd, manager) {
-  const { session } = await createAgentSession({ cwd, agentDir, sessionManager: manager, settingsManager: settingsFor(cwd) });
+  const settingsManager = settingsFor(cwd);
+  const resourceLoader = new DefaultResourceLoader({
+    cwd, agentDir, settingsManager,
+    noContextFiles: true,
+    systemPrompt: '',
+    appendSystemPrompt: [],
+  });
+  await resourceLoader.reload();
+  const { session } = await createAgentSession({ cwd, agentDir, sessionManager: manager, settingsManager, resourceLoader });
   let run = null;
   return {
     id: session.sessionId,

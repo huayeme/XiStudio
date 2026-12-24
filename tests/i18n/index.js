@@ -11,6 +11,7 @@ export const fixture = {
   databasePath: 'reject invalid storage paths and linked database files',
   databaseStartup: 'abort startup on database failure and release the deployment lock',
   databaseClose: 'release the shared database connection when the server closes',
+  promptIsolation: 'ignore instruction files on new and reopened chats',
   localRuntime: 'keep credentials, settings, skills and conversations local without inheriting host provider credentials',
   agentLinks: 'reject links to external agent directories and credentials',
   globalMarker: 'outside-profile-marker',

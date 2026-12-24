@@ -1056,7 +1056,7 @@ export function createSettings({
     s1.append(
       createSettingRow(i18n.settings.defaultThinking, defThinking.root),
       createSettingRow(systemPromptEntry.title, createButton(i18n.custom.edit, {
-        onClick: () => openPromptPage(settingsModal, systemPrompt),
+        onClick: () => openPromptPage(settingsModal, systemPrompt, 'system'),
       })),
     );
 
@@ -1235,7 +1235,7 @@ export function createSettings({
     document.body.addEventListener('keydown', onSettingsKey);
     settingsModal.root.focus({ preventScroll: true });
     if (page === archiveEntry.page) showHistory();
-    else if (page === systemPromptEntry.page) openPromptPage(settingsModal, systemPrompt);
+    else if (page === systemPromptEntry.page) openPromptPage(settingsModal, systemPrompt, 'system');
     else if (page) workspaces.open(page, settingsModal);
     return true;
   };
