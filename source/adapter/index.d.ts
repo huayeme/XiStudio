@@ -21,6 +21,7 @@ export interface Chat {
 }
 
 export type ChatErrorCode = 'INVALID_WORKSPACE' | 'INVALID_INPUT' | 'NOT_FOUND'
+  | 'NO_MODEL' | 'MODEL_UNAVAILABLE' | 'PROVIDER_AUTH'
   | 'CLOSED' | 'BUSY' | 'SEND_FAILED' | 'ENGINE_FAILED';
 
 export type ChatOperation = 'create' | 'open' | 'list' | 'history' | 'send' | 'stop' | 'close' | 'model' | 'catalog' | 'provider' | 'defaultModel';
@@ -47,6 +48,7 @@ export interface Catalog {
     }>;
   }>;
 }
+export function checkModel(model?: ModelRef | null): Promise<void>;
 export function getCatalog(workspace: string): Promise<Catalog>;
 export function getBuiltinCatalog(): Promise<Catalog>;
 export function setProviderKey(provider: string, key: string | null): Promise<void>;

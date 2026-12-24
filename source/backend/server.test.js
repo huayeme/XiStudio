@@ -1,6 +1,8 @@
 import { signedIn } from '../../tests/access.js';
 import { fixture } from '../../tests/i18n/index.js';
 import test from 'node:test';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { setupModel } from '../../tests/model.js';
 
@@ -30,6 +32,11 @@ test(fixture.http, { timeout: 30000 }, async t => {
   assert.doesNotMatch(JSON.stringify(info), /"(baseUrl|apiKey|headers|accessToken)":/);
   assert.equal((await post('provider-key', {provider:'fixture', key:'!invalid'})).status, 400);
   assert.equal((await post('default-model', {provider:'fixture', id:'missing'})).status, 400);
+  const unavailable = await post('send', {id:null, text:fixture.hello, model:{provider:'fixture', id:'missing'}});
+  assert.equal(unavailable.status, 409);
+  assert.deepEqual(await unavailable.json(), {code:'MODEL_UNAVAILABLE'});
+  assert.equal(requests.length, 0);
+  assert.deepEqual((await (await get('/api/chats')).json()).chats, []);
   const first = await events(await post('send', {id:null,text:fixture.hello}));
   const { id } = first[0];
   assert.ok(id);
@@ -62,4 +69,14 @@ test(fixture.http, { timeout: 30000 }, async t => {
   assert.equal(requests.length, 3);
   const failed = await events(await post('send', {id:null,text:'simulate-failure'}));
   assert.deepEqual(failed.at(-1), {type:'error',code:'SEND_FAILED'});
+  const denied = await events(await post('send', {id:null,text:'simulate-unauthorized'}));
+  assert.deepEqual(denied.at(-1), {type:'error',code:'PROVIDER_AUTH'});
+  await rm(join(root, 'agent', 'models.json'));
+  const before = requests.length;
+  for (const target of [null, id]) {
+    const blocked = await post('send', {id:target, text:fixture.hello, model:target ? model : undefined});
+    assert.equal(blocked.status, 409);
+    assert.deepEqual(await blocked.json(), {code:'NO_MODEL'});
+  }
+  assert.equal(requests.length, before);
 });

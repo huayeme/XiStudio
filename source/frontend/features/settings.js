@@ -45,7 +45,7 @@ systemDark.addEventListener('change', () => {
 });
 
 export function createSettings({
-  app, mobile, frame, chatBody, workspaces, model, profileState, appearance,
+  app, mobile, chatBody, workspaces, syncModel, profileState, appearance,
   syncProfile, syncAppearance, confirmDiscardChanges, renderPrivacy, showHistory, confirmLogout,
 }) {
   let returnToChat = false;
@@ -124,8 +124,11 @@ export function createSettings({
 
   let providersState = [];
   let readOnly = true;
-  let loadError = false;
+  let catalogState = 'loading';
+  let savedDefault;
   function applyCatalog(data) {
+    catalogState = 'ready';
+    savedDefault = data.defaultModel;
     providersState = data.providers;
     readOnly = data.readOnly;
     defaultModelState.provider = data.defaultModel?.provider ?? '';
@@ -135,8 +138,10 @@ export function createSettings({
   async function loadCatalog() {
     try {
       applyCatalog(await catalog());
-      loadError = false;
-    } catch { loadError = true; }
+    } catch {
+      catalogState = 'error';
+      syncModel();
+    }
     if (settingsModal.getActive() === 'models') settingsModal.refresh();
   }
   const THINKING_LEVEL_OPTIONS = [
@@ -166,14 +171,17 @@ export function createSettings({
       label: m.name || m.id, ref: { provider: p.id, id: m.id },
     })),
   })).filter(group => group.items.length);
-  const syncModel = () => {
-    const models = modelGroups().flatMap(group => group.items);
-    const preferred = defaultModelState.provider + '/' + defaultModelState.model;
-    const current = models.find(m => m.value === model.selected) ||
-      models.find(m => m.value === preferred);
-    const label = frame.querySelector('.ui-model-btn > span');
-    if (label) label.textContent = current?.label || i18n.settings.defaultModel;
-  };
+  function composerModel(selection) {
+    if (catalogState === 'loading') return { label: i18n.chat.loading, hint: i18n.custom.loading };
+    if (catalogState === 'error') return { label: i18n.custom.reload, hint: i18n.chat.catalogFailed };
+    const groups = modelGroups();
+    if (!groups.length) return { label: i18n.chat.configureModel, hint: i18n.errors.noModel };
+    const selected = selection ?? savedDefault;
+    const choice = selected && groups.flatMap(group => group.items).find(item =>
+      item.ref.provider === selected.provider && item.ref.id === selected.id);
+    return { groups, choice, label: choice?.label || i18n.chat.selectModel,
+      hint: choice ? '' : selection ? i18n.errors.modelUnavailable : i18n.chat.chooseBeforeSend };
+  }
 
   const systemPrompt = { enabled: true, body: '' };
   const compactionState = {
@@ -963,8 +971,8 @@ export function createSettings({
     content.replaceChildren();
     syncModel();
 
-    if (!providersState.length) {
-      content.append(loadError ? createButton(i18n.custom.reload, { onClick: loadCatalog }) : el('p', 't-caption', i18n.custom.loading));
+    if (catalogState !== 'ready' || !providersState.length) {
+      content.append(catalogState === 'error' ? createButton(i18n.custom.reload, { onClick: loadCatalog }) : el('p', 't-caption', i18n.custom.loading));
       return;
     }
     const connectedProviders = providersState.filter(p => p.connected || p.removable);
@@ -1223,7 +1231,7 @@ export function createSettings({
   };
 
   return {
-    settingsModal, openSettingsCategory, modelGroups, syncModel, revealSetting,
+    settingsModal, openSettingsCategory, composerModel, loadCatalog, revealSetting,
     closeToChat() {
       returnToChat = !!mobile;
       settingsModal.requestClose();

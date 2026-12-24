@@ -15,7 +15,7 @@ const publicModules = new Set([
   '/interface/components/index.js', '/interface/icons/index.js',
   '/interface/i18n/index.js', '/interface/i18n/zh-CN.js',
 ]);
-const statusCodes = { INVALID_INPUT: 400, NOT_FOUND: 404, BUSY: 409, CLOSED: 409, SEND_FAILED: 502 };
+const statusCodes = { INVALID_INPUT: 400, NOT_FOUND: 404, BUSY: 409, NO_MODEL: 409, MODEL_UNAVAILABLE: 409, CLOSED: 409, SEND_FAILED: 502 };
 
 async function serveFile(path, res) {
   if (path === '/' || path === '/interface') {
@@ -48,7 +48,7 @@ function allowedRequest(req) {
 export async function createSite({ defaultWorkspace, dataDir }) {
   const workspace = await realpath(defaultWorkspace);
   if (!(await stat(workspace)).isDirectory()) throw new Error(i18n.server.invalidDirectory);
-  const { ChatError, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } = await import('../adapter/index.js');
+  const { ChatError, checkModel, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } = await import('../adapter/index.js');
   const { createLogins } = await import('./login.js');
   const logins = createLogins();
   const running = new Map();
@@ -113,6 +113,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     if (!validId || (send && (typeof text !== 'string' || !text.trim()))) {
       return json(res, 400, { code: 'INVALID_INPUT' });
     }
+    if (send) await checkModel(model);
     const chat = id === null ? await createChat(workspace) : await openChat(workspace, id);
     try {
       if (!send) {

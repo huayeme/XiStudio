@@ -19,8 +19,9 @@ export async function setupModel(t) {
     const request = JSON.parse(body);
     requests.push(request);
     const prompt = JSON.stringify(request.messages.at(-1));
-    if (prompt.includes('simulate-failure')) {
-      res.writeHead(400, {'Content-Type':'application/json'});
+    const unauthorized = prompt.includes('simulate-unauthorized');
+    if (unauthorized || prompt.includes('simulate-failure')) {
+      res.writeHead(unauthorized ? 401 : 400, {'Content-Type':'application/json'});
       return res.end(JSON.stringify({error:{message:fixture.privateDetail}}));
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });

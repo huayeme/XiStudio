@@ -13,7 +13,8 @@ export class ChatError extends Error {
 
 async function invoke(operation, action) {
   try { return await action(); }
-  catch {
+  catch (error) {
+    if (error instanceof engine.ProviderAuthError) throw new ChatError('PROVIDER_AUTH', operation);
     throw new ChatError(operation === 'send' ? 'SEND_FAILED' : 'ENGINE_FAILED', operation);
   }
 }
@@ -97,6 +98,15 @@ function handle(instance, key) {
 
 function validModel(model) {
   return typeof model?.provider === 'string' && model.provider && typeof model.id === 'string' && model.id;
+}
+
+export async function checkModel(model) {
+  if (model != null && !validModel(model)) throw new ChatError('INVALID_INPUT', 'model');
+  const available = await invoke('model', engine.availableModels);
+  if (!available.length) throw new ChatError('NO_MODEL', 'model');
+  if (model && !available.some(m => m.provider === model.provider && m.id === model.id)) {
+    throw new ChatError('MODEL_UNAVAILABLE', 'model');
+  }
 }
 
 export async function getCatalog(path) {

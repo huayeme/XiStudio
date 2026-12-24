@@ -30,12 +30,7 @@ export function mountApp(app, layout, compact) {
   let sidebar;
   const profileState = { displayName: i18n.chat.user };
   const appearance = { greet: true, thinking: true, tools: 'collapsed' };
-  const model = {
-    get selected() {
-      const ref = activeSession.selection ?? activeSession.model;
-      return ref && `${ref.provider}/${ref.id}`;
-    },
-  };
+  let syncModel;
 
   const frame = el('div', 'xs-app-frame');
 
@@ -132,6 +127,8 @@ export function mountApp(app, layout, compact) {
 
   async function sendText(item, text) {
     if (item.sending || item.loading || !text) return;
+    const { choice, hint } = composerModel(item.selection ?? item.model);
+    if (!choice) return showToast(hint);
     clearTimeout(item.poll);
     const question = item.quoteDraft ? `> ${item.quoteDraft}\n\n${text}` : text;
     const turn = { question, answer: '', pending: true };
@@ -147,7 +144,7 @@ export function mountApp(app, layout, compact) {
     renderAppFrame();
     if (!mobile) chatFoot.querySelector('textarea')?.focus({ preventScroll: true });
     try {
-      const result = await chats.send(item.id ?? null, question, item.selection, id => {
+      const result = await chats.send(item.id ?? null, question, choice.ref, id => {
         item.id = id;
         item.accepted = true;
         if (item === activeSession) remember();
@@ -170,6 +167,7 @@ export function mountApp(app, layout, compact) {
       item.turns.pop();
       if (!item.messageDraft) item.messageDraft = question;
       showToast(chats.errorText(error), 'error');
+      if (error.message === 'NO_MODEL' || error.message === 'MODEL_UNAVAILABLE') settings.loadCatalog();
       if (!item.id) {
         sessions.splice(sessions.indexOf(item), 1);
         item.mode = 'empty';
@@ -677,7 +675,7 @@ export function mountApp(app, layout, compact) {
     const ta = document.createElement('textarea');
     ta.rows = 1;
     ta.ariaLabel = i18n.chat.message;
-    ta.placeholder = item.mode === 'empty' ? (mobile ? i18n.chat.mobilePlaceholder : i18n.chat.placeholder) : i18n.chat.followUp;
+    const placeholder = item.mode === 'empty' ? (mobile ? i18n.chat.mobilePlaceholder : i18n.chat.placeholder) : i18n.chat.followUp;
     ta.value = item.messageDraft ?? '';
     ta.oninput = () => { item.messageDraft = ta.value; syncSendState(); };
 
@@ -724,22 +722,21 @@ export function mountApp(app, layout, compact) {
     modelBtn.type = 'button';
     modelBtn.setAttribute('aria-expanded', 'false');
     const modelLabel = el('span');
-    modelBtn.title = i18n.chat.selectModel;
-    modelBtn.setAttribute('aria-haspopup', 'listbox');
+    let availability;
     modelBtn.append(modelLabel, iconEl('chevronDown'));
     modelBtn.onclick = () => {
-      const groups = modelGroups();
-      if (!groups.length) return openSettingsCategory?.('models');
+      const { groups, choice } = availability;
+      if (!groups) return openSettingsCategory('models');
       openPopoverMenu({
         trigger: modelBtn,
         searchable: true,
         searchPlaceholder: i18n.chat.searchModels,
         above: true,
-        value: model.selected,
+        value: choice?.value,
         groups,
         onSelect(choice) {
           item.selection = choice.ref;
-          modelLabel.textContent = choice.label;
+          syncModel();
         },
       });
     };
@@ -777,8 +774,18 @@ export function mountApp(app, layout, compact) {
     const sendBtn = createIconButton('send', { label: i18n.chat.send });
     sendBtn.classList.add('xs-send');
     function syncSendState() {
-      sendBtn.disabled = item.generation !== 'running' && (item.loading || !ta.value.trim() && attachments.root.hidden);
+      if (item.generation === 'running') return;
+      sendBtn.disabled = !availability.choice || item.loading || (!ta.value.trim() && attachments.root.hidden);
+      sendBtn.title = availability.hint || i18n.chat.send;
     }
+    syncModel = () => {
+      availability = composerModel(item.selection ?? item.model);
+      modelBtn.setAttribute('aria-haspopup', availability.groups ? 'listbox' : 'dialog');
+      modelLabel.textContent = availability.label;
+      modelBtn.title = availability.hint || i18n.chat.selectModel;
+      ta.placeholder = availability.hint || placeholder;
+      syncSendState();
+    };
     function syncComposer() {
       const compacting = Boolean(item.compaction);
       const running = item.generation === 'running' || compacting;
@@ -786,13 +793,15 @@ export function mountApp(app, layout, compact) {
       for (const button of idleActions) button.disabled = running;
       sendBtn.title = sendBtn.ariaLabel = compacting ? i18n.chat.stopCompacting : running ? i18n.chat.stop : i18n.chat.send;
       sendBtn.replaceChildren(iconEl(running ? 'stop' : 'send'));
-      syncSendState();
+      syncModel();
     };
 
     ta.onkeydown = event => {
       if (mobile || event.key !== 'Enter' || event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
-      if (item.generation !== 'running') sendBtn.click();
+      if (item.generation === 'running') return;
+      if (!availability.choice && ta.value.trim()) return showToast(availability.hint);
+      sendBtn.click();
     };
     sendBtn.onclick = () => {
       if (item.generation === 'running') return stopReply(item);
@@ -838,17 +847,16 @@ export function mountApp(app, layout, compact) {
     }
     syncReadOnly();
     syncAppearance();
-    syncModel();
     chatHeight = chatBody.clientHeight;
     chatBody.scrollTop = reading ? scroll : mode === 'chat' ? chatBody.scrollHeight : 0;
     if (focused) pane.querySelector('.xs-composer textarea')?.focus({ preventScroll: true });
   }
 
   const settings = createSettings({
-    app, mobile, frame, chatBody, workspaces, model, profileState, appearance,
+    app, mobile, chatBody, workspaces, syncModel: () => syncModel?.(), profileState, appearance,
     syncProfile, syncAppearance, confirmDiscardChanges, renderPrivacy, showHistory, confirmLogout,
   });
-  const { settingsModal, openSettingsCategory, modelGroups, syncModel } = settings;
+  const { settingsModal, openSettingsCategory, composerModel } = settings;
   const triggerGlobalSearch = mountSearch({
     mobile, side, sidebar, chatBody, workspaces, sessionMeta, selectSession, settings,
   });

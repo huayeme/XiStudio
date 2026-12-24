@@ -42,6 +42,8 @@ function messages(manager) {
   });
 }
 
+export class ProviderAuthError extends Error {}
+
 async function connect(cwd, manager) {
   const { session } = await createAgentSession({ cwd, agentDir, sessionManager: manager, settingsManager: settingsFor(cwd) });
   let run = null;
@@ -52,7 +54,7 @@ async function connect(cwd, manager) {
     history: () => messages(manager),
     async send(text, onDelta, selection) {
       run = 'sending';
-      let reason, unsubscribe, earlyAbort;
+      let reason, rejected, unsubscribe, earlyAbort;
       try {
         if (selection && (session.model?.provider !== selection.provider || session.model?.id !== selection.id)) {
           const model = session.modelRuntime.getModel(selection.provider, selection.id);
@@ -62,6 +64,7 @@ async function connect(cwd, manager) {
         unsubscribe = session.subscribe(event => {
           if (event.type === 'message_end' && event.message.role === 'assistant') {
             reason = event.message.stopReason;
+            rejected = reason === 'error' && /^(?:HTTP\s+)?401\b/i.test(event.message.errorMessage ?? '');
           }
           if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_delta') {
             onDelta(event.assistantMessageEvent.delta);
@@ -75,6 +78,7 @@ async function connect(cwd, manager) {
           },
         });
         if (earlyAbort && !(await earlyAbort)) throw new Error(i18n.errors.abortFailed);
+        if (rejected) throw new ProviderAuthError();
         if (reason === 'error') throw new Error(i18n.errors.generationFailed);
         if (run === 'stopping' || reason === 'aborted') return 'stopped';
         return reason === 'length' ? 'truncated' : 'done';
@@ -106,6 +110,10 @@ async function withRuntime(action, builtin = false) {
   });
   try { return await action(runtime); }
   finally { await runtime.dispose(); }
+}
+
+export function availableModels() {
+  return withRuntime(runtime => runtime.getAvailableSnapshot().map(ref));
 }
 
 export function catalog(cwd) {
