@@ -313,6 +313,7 @@ export function createSettings({
         content.append(s1);
       } else if (catId === 'appearance') {
         const s = createFormSection(i18n.settings.reading);
+        s.classList.add('xs-appearance-section');
         const settingsThemeOpt = createSegmented({
           value: appearance.theme,
           options: [
