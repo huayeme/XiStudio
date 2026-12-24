@@ -13,8 +13,9 @@ export interface ChatMessage {
 export interface Chat {
   readonly id: string;
   readonly busy: boolean;
+  readonly model: ModelRef | null;
   history(): ChatMessage[];
-  send(text: string, onDelta?: (text: string) => void): Promise<'done' | 'stopped' | 'truncated'>;
+  send(text: string, onDelta?: (text: string) => void, model?: ModelRef | null): Promise<'done' | 'stopped' | 'truncated'>;
   stop(): Promise<void>;
   close(): Promise<void>;
 }
@@ -22,7 +23,7 @@ export interface Chat {
 export type ChatErrorCode = 'INVALID_WORKSPACE' | 'INVALID_INPUT' | 'NOT_FOUND'
   | 'CLOSED' | 'BUSY' | 'SEND_FAILED' | 'ENGINE_FAILED';
 
-export type ChatOperation = 'create' | 'open' | 'list' | 'history' | 'send' | 'stop' | 'close';
+export type ChatOperation = 'create' | 'open' | 'list' | 'history' | 'send' | 'stop' | 'close' | 'model' | 'catalog' | 'provider' | 'defaultModel';
 export class ChatError extends Error {
   constructor(code: ChatErrorCode, operation: ChatOperation);
   readonly code: ChatErrorCode;
@@ -32,3 +33,21 @@ export class ChatError extends Error {
 export function createChat(workspace: string): Promise<Chat>;
 export function openChat(workspace: string, id: string): Promise<Chat>;
 export function listChats(workspace: string): Promise<ChatSummary[]>;
+
+export interface ModelRef { provider: string; id: string }
+export interface Catalog {
+  readOnly: boolean;
+  defaultModel: ModelRef | null;
+  providers: Array<{
+    id: string; name: string; supports: ('oauth' | 'apikey')[];
+    connected: boolean; authMode?: 'oauth' | 'apikey'; removable: boolean;
+    models: Array<{
+      id: string; name: string; contextWindow: number; maxTokens: number;
+      thinking: boolean; image: boolean; enabled: boolean;
+    }>;
+  }>;
+}
+export function getCatalog(workspace: string): Promise<Catalog>;
+export function getBuiltinCatalog(): Promise<Catalog>;
+export function setProviderKey(provider: string, key: string | null): Promise<void>;
+export function setDefaultModel(workspace: string, model: ModelRef): Promise<void>;

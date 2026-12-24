@@ -65,21 +65,22 @@ function handle(instance, key) {
   }
   return Object.freeze({
     id: instance.id,
+    get model() { check('model'); return instance.model; },
     get busy() { return !closed && instance.busy; },
     history() {
       check('history');
       try { return instance.history(); }
       catch { throw new ChatError('ENGINE_FAILED', 'history'); }
     },
-    async send(text, onDelta = () => {}) {
+    async send(text, onDelta = () => {}, model = null) {
       check('send');
       if (instance.busy) throw new ChatError('BUSY', 'send');
-      if (typeof text !== 'string' || !text.trim() || typeof onDelta !== 'function') {
+      if (typeof text !== 'string' || !text.trim() || typeof onDelta !== 'function' || (model !== null && !validModel(model))) {
         throw new ChatError('INVALID_INPUT', 'send');
       }
       return invoke('send', () => instance.send(text, delta => {
         try { onDelta(delta); } catch { onDelta = () => {}; }
-      }));
+      }, model));
     },
     async stop() {
       check('stop');
@@ -93,4 +94,35 @@ function handle(instance, key) {
       await invoke('close', () => instance.close());
     },
   });
+}
+
+function validModel(model) {
+  return typeof model?.provider === 'string' && model.provider && typeof model.id === 'string' && model.id;
+}
+
+export async function getCatalog(path) {
+  const cwd = await directory(path, 'catalog');
+  return invoke('catalog', () => engine.catalog(cwd));
+}
+
+export function getBuiltinCatalog() {
+  return invoke('catalog', () => engine.catalog(null));
+}
+
+export async function setProviderKey(provider, key) {
+  // The native credential store supports command and environment references. Accept literal keys only.
+  if (typeof provider !== 'string' || !provider || (key !== null &&
+      (typeof key !== 'string' || !key.trim() || /^[!$]/.test(key.trim()) || /[\r\n]/.test(key)))) {
+    throw new ChatError('INVALID_INPUT', 'provider');
+  }
+  if (!await invoke('provider', () => engine.providerKey(provider, key?.trim() ?? null))) {
+    throw new ChatError('INVALID_INPUT', 'provider');
+  }
+}
+
+export async function setDefaultModel(path, model) {
+  const cwd = await directory(path, 'defaultModel');
+  if (!validModel(model) || !await invoke('defaultModel', () => engine.setDefault(cwd, model))) {
+    throw new ChatError('INVALID_INPUT', 'defaultModel');
+  }
 }

@@ -19,12 +19,15 @@ async function request(path, data) {
   return response;
 }
 
+export const catalog = async () => (await request('models')).json();
+export const saveKey = async (provider, key) => (await request('provider-key', { provider, key })).json();
+export const saveDefault = async selection => (await request('default-model', selection)).json();
 export const list = async () => (await request('chats')).json();
 export const historyOf = async id => (await request('chat?id=' + encodeURIComponent(id))).json();
 export const stop = async id => (await request('stop', { id })).json();
 
-export async function send(id, text, onId, onDelta) {
-  const response = await request('send', { id, text });
+export async function send(id, text, model, onId, onDelta) {
+  const response = await request('send', { id, text, model });
   let buffer = '';
   for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
     const lines = (buffer + chunk).split('\n');

@@ -88,3 +88,29 @@ export async function recent(workspace) {
 ## 运行与验证
 
 Node.js 24，根目录 `npm ci`、`npm test`。运行前配置默认模型与凭据。当前依赖 Pi Coding Agent 1.11.0，默认使用运行账号的配置，可在启动前设置 `PI_CODING_AGENT_DIR`。不依赖 `PiSource/`。测试使用真实 SDK 和临时目录内的配置，模型由本机测试服务模拟，无需真实密钥。
+
+## 服务商与模型
+
+同一入口新增 `getCatalog`、`getBuiltinCatalog`、`setProviderKey`、`setDefaultModel`。服务商和模型 ID 都是原样传递的字符串，模型 ID 可包含 `/`，不要用分隔符解析。
+
+```js
+import { getCatalog, createChat } from '../adapter/index.js';
+
+export async function firstReply(workspace, provider, id, text, push) {
+  const { providers } = await getCatalog(workspace);
+  const source = providers.find(p => p.id === provider);
+  if (!source?.models.some(m => m.id === id && m.enabled)) throw new Error('模型不可用');
+  const chat = await createChat(workspace);
+  try {
+    const status = await chat.send(text, push, { provider, id });
+    return { id: chat.id, status, model: chat.model, messages: chat.history() };
+  } finally { await chat.close(); }
+}
+```
+
+- `await getCatalog(workspace)` → `{ providers, defaultModel, readOnly }`。每项服务商提供 `id/name/supports/connected/authMode/removable/models`。`supports` 为认证方式数组（`apikey`、`oauth`），`connected` 表示引擎识别到配置，不保证密钥有效。`models` 只含对话模型，提供 `id/name/contextWindow/maxTokens/image/thinking/enabled`。`enabled` 表示当前可选。目录不包含请求头、密钥和令牌。
+- `await getBuiltinCatalog()` 只读取内置目录，不合并本机配置、用户服务商、授权状态或默认模型。`readOnly: true`。公开展示只用这个接口，不要公开管理接口。
+- `await setProviderKey(provider, key)` → `void`。仅支持一次密钥输入的原生登录。传 `null` 仅移除已存 API Key，不删除环境变量、OAuth 或外部配置。OAuth 登录、多步骤认证及自定义端点配置在服务端完成。仅通过可信通道提交密钥，不记录请求体。
+- `await setDefaultModel(workspace, { provider, id })` → `void`。仅接受可用模型，写入共享配置的全局默认值，不切换已有会话。工作区原生配置可能覆盖默认值。密钥和默认模型都作用于同一配置目录，非单个浏览器。
+- `chat.model` 为当前 `{ provider, id }` 或 `null`；`send` 第三个参数可选。指定后在本轮发送前切换，仅作用于这个会话；省略则由引擎恢复或选择。切换失败不自动换用其他模型发送。
+- `operation` 增加 `catalog/provider/defaultModel/model`。无效输入返回 `INVALID_INPUT`，目录与配置操作失败返回 `ENGINE_FAILED`，本轮切换或生成失败返回 `SEND_FAILED`。写入失败时先重新读取状态，勿自动重试。

@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ChatError, createChat, openChat, listChats } from '../adapter/index.js';
+import { ChatError, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel } from '../adapter/index.js';
 
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
 const statusCodes = { INVALID_INPUT: 400, NOT_FOUND: 404, BUSY: 409, CLOSED: 409, SEND_FAILED: 502 };
@@ -62,6 +62,15 @@ export async function createSite(directory, origin) {
     }
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');
     if (req.method === 'GET' && !pathname.startsWith('/api/')) return serveFile(pathname, res);
+    if (req.method === 'GET' && pathname === '/api/models') {
+      return json(res, 200, await getCatalog(workspace));
+    }
+    if (req.method === 'POST' && ['/api/provider-key', '/api/default-model'].includes(pathname)) {
+      const data = await body(req);
+      if (pathname === '/api/provider-key') await setProviderKey(data?.provider, data?.key);
+      else await setDefaultModel(workspace, data);
+      return json(res, 200, await getCatalog(workspace));
+    }
     if (req.method === 'GET' && pathname === '/api/chats') {
       const chats = new Map((await listChats(workspace)).map(row => [row.id, row]));
       // A first turn can be running before the engine writes its history.
@@ -71,13 +80,13 @@ export async function createSite(directory, origin) {
     }
     if (req.method === 'GET' && pathname === '/api/chat') {
       const chat = await openChat(workspace, searchParams.get('id'));
-      try { return json(res, 200, { busy: chat.busy, messages: chat.history() }); }
+      try { return json(res, 200, { busy: chat.busy, model: chat.model, messages: chat.history() }); }
       finally { releaseLater(chat); }
     }
     if (req.method !== 'POST' || !['/api/send', '/api/stop'].includes(pathname)) {
       return json(res, 404, { code: 'NOT_FOUND' });
     }
-    const { id, text } = await body(req) ?? {};
+    const { id, text, model } = await body(req) ?? {};
     const send = pathname === '/api/send';
     const validId = (send && id === null) || (typeof id === 'string' && id.length > 0);
     if (!validId || (send && (typeof text !== 'string' || !text.trim()))) {
@@ -98,8 +107,8 @@ export async function createSite(directory, origin) {
       running.set(chat.id, { id: chat.id, title: text.slice(0, 64), updatedAt: Date.now() });
       try {
         // The request owns the output stream, not the task. Disconnect never aborts it.
-        const status = await chat.send(text, delta => push({ type: 'delta', text: delta }));
-        push({ type: 'end', status, messages: chat.history() });
+        const status = await chat.send(text, delta => push({ type: 'delta', text: delta }), model);
+        push({ type: 'end', status, model: chat.model, messages: chat.history() });
       } finally { running.delete(chat.id); }
       res.end();
     } finally { releaseLater(chat); }

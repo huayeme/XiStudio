@@ -9,6 +9,8 @@ export async function setupModel(t) {
   await mkdir(dir); await mkdir(cwd);
   process.env.PI_CODING_AGENT_DIR = dir;
   process.env.PI_OFFLINE = '1';
+  const { getAgentDir } = await import('@earendil-works/pi-coding-agent');
+  if (getAgentDir() !== dir) throw new Error('Test credentials must be isolated');
   const requests = [];
   const server = createServer(async (req, res) => {
     let body = '';
@@ -32,7 +34,7 @@ export async function setupModel(t) {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
-  await writeFile(join(dir,'models.json'), JSON.stringify({providers:{fixture:{baseUrl,api:'openai-completions',apiKey:'test',models:[{id:'local'}]}}}));
+  await writeFile(join(dir,'models.json'), JSON.stringify({providers:{fixture:{baseUrl,api:'openai-completions',apiKey:'test',models:[{id:'local'},{id:'alt/model'}]}}}));
   await writeFile(join(dir,'settings.json'), JSON.stringify({defaultProvider:'fixture',defaultModel:'local',retry:{enabled:false}}));
   return { root, cwd, requests };
 }

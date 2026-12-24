@@ -1,3 +1,4 @@
+import { catalog, saveKey, saveDefault } from '../chat.js';
 import { unavailable } from '../unavailable.js';
 import {
   closeMenu,
@@ -119,7 +120,23 @@ export function createSettings({
     };
   }
 
-  const providersState = [];
+  let providersState = [];
+  let readOnly = true;
+  let loadError = false;
+  function applyCatalog(data) {
+    providersState = data.providers;
+    readOnly = data.readOnly;
+    defaultModelState.provider = data.defaultModel?.provider ?? '';
+    defaultModelState.model = data.defaultModel?.id ?? '';
+    syncModel();
+  }
+  async function loadCatalog() {
+    try {
+      applyCatalog(await catalog());
+      loadError = false;
+    } catch { loadError = true; }
+    if (settingsModal.getActive() === 'models') settingsModal.refresh();
+  }
   const THINKING_LEVEL_OPTIONS = [
     { value: 'auto', label: '跟随模型默认' },
     { value: 'off', label: '关闭' },
@@ -144,15 +161,14 @@ export function createSettings({
     label: p.name,
     items: enabledModels(p).map(m => ({
       value: p.id + '/' + m.id,
-      label: m.name || m.id,
+      label: m.name || m.id, ref: { provider: p.id, id: m.id },
     })),
   })).filter(group => group.items.length);
   const syncModel = () => {
     const models = modelGroups().flatMap(group => group.items);
     const preferred = defaultModelState.provider + '/' + defaultModelState.model;
     const current = models.find(m => m.value === model.selected) ||
-      models.find(m => m.value === preferred) || models[0];
-    model.selected = current?.value;
+      models.find(m => m.value === preferred);
     const label = frame.querySelector('.ui-model-btn > span');
     if (label) label.textContent = current?.label || '默认模型';
   };
@@ -360,91 +376,49 @@ export function createSettings({
     const provider = providersState.find(p => p.id === providerId);
     if (!provider) return;
 
-    const draft = {
-      authMode: provider.authMode,
-      apiKey: provider.apiKey,
-      baseUrl: provider.baseUrl,
-      headers: (provider.headers || []).map(h => ({ ...h })),
-      models: provider.models.map(m => ({ ...m })),
-    };
+    let authMode = provider.authMode;
+    let secret = '';
     let modelQuery = '';
-
-    const isDirty = () => draft.models.some((m, i) => m.enabled !== provider.models[i].enabled) ||
-      draft.authMode !== provider.authMode || (draft.authMode === 'apikey' && (
-        draft.apiKey !== provider.apiKey || draft.baseUrl !== provider.baseUrl ||
-        JSON.stringify(normalizeHeaders(draft.headers)) !== JSON.stringify(normalizeHeaders(provider.headers))
-      ));
-
+    const isDirty = () => !!secret;
+    async function changeKey(key) {
+      try {
+        const result = await saveKey(provider.id, key);
+        secret = '';
+        applyCatalog(result);
+        settingsModal.clearSubpages({ refreshRoot: true });
+        showToast(key === null ? '已移除保存的密钥' : '已保存密钥，尚未验证额度与权限', 'success');
+      } catch { showToast('无法更新密钥，请检查服务商和认证方式', 'error'); }
+    }
     settingsModal.pushSubpage({
-      title: provider.name,
-      layout: 'single',
-      onBack,
-      isDirty,
+      title: provider.name, layout: 'single', onBack, isDirty,
       render(container, ctx) {
         const sAuth = createFormSection('连接配置');
         const keyLabel = keyLabels[provider.id] || 'API Key';
-        const supports = provider.supports || ['oauth', 'apikey'];
-        if (supports.length > 1) {
+        if (provider.supports.length > 1) {
           const authSeg = createSegmented({
-            value: draft.authMode,
-            options: [
-              { value: 'oauth', label: 'OAuth 账号' },
-              { value: 'apikey', label: keyLabel },
-            ],
-            onChange(next) {
-              draft.authMode = next;
-              ctx.rerender();
-            },
+            value: authMode,
+            options: [ { value: 'oauth', label: 'OAuth 账号' }, { value: 'apikey', label: keyLabel } ],
+            onChange(next) { authMode = next; secret = ''; ctx.rerender(); },
           });
           sAuth.append(createSettingRow('认证方式', authSeg.root));
         }
-
-        const authorized = provider.connected && provider.authMode === 'oauth';
-        const disconnectLabel = authorized ? '取消授权' : '断开连接';
-        const disconnectBtn = provider.connected
-          ? createButton(disconnectLabel, {
-              variant: 'destructive',
-              onClick: () => openConfirmDialog({
-                title: authorized ? `取消 ${provider.name} 的授权？` : `断开与 ${provider.name} 的连接？`,
-                description: authorized
-                  ? '将清除已保存的授权凭据，之后可以重新授权。'
-                  : '将清除当前保存的凭据，你可以随时重新配置。',
-                cancelLabel: authorized ? '保留授权' : '取消',
-                confirmLabel: disconnectLabel,
-                onConfirm: unavailable,
-              }),
-            })
-          : null;
-
-        let keyField, headersSection;
-        const oauth = draft.authMode === 'oauth';
-        if (oauth) {
-          const authorize = createButton(authorized ? '重新授权' : '前往授权', {
-            variant: provider.connected ? 'default' : 'primary',
-            onClick: unavailable,
-          });
-          sAuth.append(createSettingRow('OAuth 授权', authorized ? [disconnectBtn, authorize] : authorize));
+        const canWrite = !readOnly && window.isSecureContext && authMode === 'apikey' &&
+          provider.supports.includes('apikey') && !(provider.connected && provider.authMode === 'oauth');
+        if (canWrite) {
+          const keyInput = createPasswordInput({ placeholder: provider.removable ? '已保存，输入新密钥可替换' : '输入密钥', value: secret });
+          keyInput.input.autocomplete = 'off';
+          keyInput.input.oninput = () => { secret = keyInput.input.value.trim(); };
+          sAuth.append(createSettingRow(keyLabel, keyInput.root, { fullWidth: true }));
+          if (provider.removable) sAuth.append(createSettingRow('已保存的密钥', createButton('移除', {
+            variant: 'destructive', onClick: () => openConfirmDialog({
+              title: `移除 ${provider.name} 的密钥？`, description: '会影响共享这份配置的其他应用。',
+              confirmLabel: '移除', onConfirm: () => changeKey(null),
+            }),
+          })));
         } else {
-          const keyInput = createPasswordInput({ placeholder: keyLabels[provider.id] || 'sk-...', value: draft.apiKey });
-          keyInput.input.disabled = true;
-          keyInput.input.placeholder = '此功能暂未接入';
-          keyField = createField(keyInput.root);
-          keyInput.input.oninput = () => {
-            draft.apiKey = keyInput.input.value;
-            keyField.setError('');
-          };
-          const urlInput = el('input', 'ui-input');
-          urlInput.value = draft.baseUrl;
-          urlInput.placeholder = '默认地址（可选填代理地址）';
-          urlInput.oninput = () => { draft.baseUrl = urlInput.value; };
-          sAuth.append(
-            createSettingRow(keyLabel, keyField.root, { fullWidth: true }),
-            createSettingRow('接口地址', urlInput, { fullWidth: true }),
-          );
-          headersSection = createHeadersSection(draft.headers);
-        }
-        if (disconnectBtn && !(oauth && authorized)) {
-          sAuth.append(createSettingRow(authorized ? '当前 OAuth 授权' : '当前连接', disconnectBtn));
+          const hint = readOnly ? '仅预览服务商和模型目录' : authMode === 'oauth' && provider.connected && provider.authMode === 'oauth'
+            ? '已配置 OAuth' : !window.isSecureContext ? '请使用 HTTPS 或本机访问' : '请在服务端完成授权';
+          sAuth.append(el('p', 't-caption', hint));
         }
 
         const searchModels = createSearchInput({
@@ -455,42 +429,33 @@ export function createSettings({
           },
         });
         searchModels.input.value = modelQuery;
-        const sModels = createFormSection('可用模型', { actions: searchModels.root });
+        const sModels = createFormSection('对话模型', { actions: searchModels.root });
         const headAnchor = sModels.firstElementChild;
 
         function renderModelRows() {
           while (headAnchor.nextSibling) headAnchor.nextSibling.remove();
           const q = modelQuery.trim().toLowerCase();
-          const matched = draft.models.filter(m =>
+          const matched = provider.models.filter(m =>
             !q || `${m.name} ${m.id}`.toLowerCase().includes(q));
           if (!matched.length) {
             sModels.append(createEmptyState({ title: q ? '无匹配模型' : '暂无可用对话模型' }));
             return;
           }
           for (const m of matched) {
-            const sw = createSwitch({
-              checked: m.enabled,
-              label: m.name, disabled: oauth && !authorized,
-              onChange(v) { m.enabled = v; },
-            });
-            sModels.append(createSettingRow(m.name || m.id, sw.root, modelRowOptions(m)));
+            const control = m.enabled ? iconEl('check') : el('span');
+            sModels.append(createSettingRow(m.name || m.id, control, modelRowOptions(m)));
           }
         }
         if (modelQuery) searchModels.input.dispatchEvent(new Event('input'));
         else renderModelRows();
 
-        if (sAuth.children.length > 1) container.append(sAuth);
-        if (headersSection) container.append(headersSection.root);
-        container.append(sModels);
-        if (oauth && !authorized) return;
+        container.append(sAuth, sModels);
+        if (!canWrite) return;
         const save = createButton('保存', {
-          variant: 'submit',
-          onClick() {
-            if (!oauth) {
-              if (!draft.apiKey.trim()) return keyField.fail(`请输入 ${keyLabel}`);
-              if (!headersSection.validate()) return;
-            }
-            unavailable();
+          variant: 'submit', async onClick() {
+            save.disabled = true;
+            await changeKey(secret);
+            save.disabled = !secret;
           },
         });
         setFormActions(container, { submit: save, isDirty });
@@ -833,26 +798,44 @@ export function createSettings({
     content.replaceChildren();
     syncModel();
 
+    if (!providersState.length) {
+      content.append(loadError ? createButton('重新加载服务商', { onClick: loadCatalog }) : el('p', 't-caption', '正在读取服务商…'));
+      return;
+    }
     const connectedProviders = providersState.filter(p => p.connected);
-    if (!connectedProviders.some(p => p.id === defaultModelState.provider)) {
-      const current = connectedProviders.find(p => model.selected?.startsWith(p.id + '/'));
-      defaultModelState.provider = current?.id ?? connectedProviders[0]?.id ?? '';
-      defaultModelState.model = current ? model.selected.slice(current.id.length + 1) : '';
+    async function persistDefault() {
+      const { provider, model: id } = defaultModelState;
+      if (!id) return;
+      try {
+        applyCatalog(await saveDefault({ provider, id }));
+        if (settingsModal.getActive() === 'models') settingsModal.refresh();
+        showToast('已设置新对话的默认模型', 'success');
+      } catch {
+        showToast('默认模型保存失败', 'error');
+        await loadCatalog();
+      }
+    }
+    const selectable = connectedProviders.filter(p => enabledModels(p).length);
+    if (!selectable.some(p => p.id === defaultModelState.provider)) {
+      defaultModelState.provider = '';
+      defaultModelState.model = '';
     }
     const s1 = createFormSection('默认模型');
     const defProvider = createSelect({
       value: defaultModelState.provider,
-      options: connectedProviders.length
-        ? connectedProviders.map(p => ({ value: p.id, label: p.name }))
+      options: selectable.length
+        ? [...(!defaultModelState.provider ? [{ value: '', label: '选择服务商' }] : []),
+          ...selectable.map(p => ({ value: p.id, label: p.name }))]
         : [{ value: '', label: '暂无已连接的服务商' }],
       onChange(next) {
-        if (next === defaultModelState.provider) return;
+        if (!next || next === defaultModelState.provider) return;
         defaultModelState.provider = next;
         defaultModelState.model = '';
         syncDefaultModel();
+        persistDefault();
       },
     });
-    defProvider.root.disabled = !connectedProviders.length;
+    defProvider.root.disabled = readOnly || !selectable.length;
     const providerRow = createSettingRow('默认服务商', defProvider.root);
     s1.append(providerRow);
 
@@ -871,8 +854,10 @@ export function createSettings({
         options: providerModels.length ? providerModels : [{ value: '', label: '暂无可用模型' }],
         onChange(next) {
           defaultModelState.model = next;
+          persistDefault();
         },
       });
+      defModel.root.disabled = readOnly || !providerModels.length;
       modelRow = createSettingRow('默认模型', defModel.root);
       providerRow.after(modelRow);
     }
@@ -1049,6 +1034,7 @@ export function createSettings({
     });
   }
 
+  loadCatalog();
   stage.append(settingsModal.root);
   settingsModal.root.tabIndex = -1;
   stage.onpointerdown = event => {

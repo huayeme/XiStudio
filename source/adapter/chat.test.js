@@ -6,6 +6,23 @@ import { setupModel } from '../../tests/model.js';
 test('text chat with real SDK and local streaming provider', { timeout: 30000 }, async t => {
   const {root, cwd, requests} = await setupModel(t);
   const {createChat, listChats, openChat, ChatError} = await import('./index.js');
+  await t.test('built-in directory and isolated credential lifecycle', async () => {
+    const {getBuiltinCatalog, getCatalog, setProviderKey} = await import('./index.js');
+    const builtin = await getBuiltinCatalog();
+    assert.ok(builtin.readOnly && builtin.providers.every(p => !p.connected && !p.removable));
+    assert.ok(!builtin.providers.some(p => p.id === 'fixture'));
+    const provider = builtin.providers.find(p => p.id === 'anthropic');
+    assert.ok(provider.supports.includes('oauth') && provider.supports.includes('apikey'));
+    assert.ok(provider.models.length);
+    const key = 'isolated-test-literal';
+    await setProviderKey('deepseek', key);
+    const result = await getCatalog(cwd);
+    assert.ok(!JSON.stringify(result).includes(key));
+    assert.ok(result.providers.find(p => p.id === 'deepseek').removable);
+    await setProviderKey('deepseek', null);
+    assert.ok(!(await getCatalog(cwd)).providers.find(p => p.id === 'deepseek').removable);
+    await assert.rejects(setProviderKey('fixture', null), {code:'INVALID_INPUT'});
+  });
   await t.test('public session contract', async () => {
     await assert.rejects(createChat('.'), {code:'INVALID_WORKSPACE'});
     const a = await createChat(cwd);

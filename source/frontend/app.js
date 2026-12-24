@@ -29,7 +29,12 @@ export function mountApp(app, layout, compact) {
   let sidebar;
   const profileState = { displayName: '用户' };
   const appearance = { greet: true, thinking: true, tools: 'collapsed' };
-  const model = {};
+  const model = {
+    get selected() {
+      const ref = activeSession.selection ?? activeSession.model;
+      return ref && `${ref.provider}/${ref.id}`;
+    },
+  };
 
   const frame = el('div', 'xs-app-frame');
 
@@ -101,7 +106,8 @@ export function mountApp(app, layout, compact) {
     const wasRunning = item.generation === 'running' && item.turns;
     item.loading = true;
     try {
-      const { messages, busy } = await chats.historyOf(item.id);
+      const { messages, busy, model } = await chats.historyOf(item.id);
+      item.model = model;
       item.turns = chats.toTurns(messages);
       item.generation = busy ? 'running' : 'done';
       if (busy) item.poll = setTimeout(() => refresh(item), 1500);
@@ -141,7 +147,7 @@ export function mountApp(app, layout, compact) {
     renderAppFrame();
     if (!mobile) chatFoot.querySelector('textarea')?.focus({ preventScroll: true });
     try {
-      const result = await chats.send(item.id ?? null, question, id => {
+      const result = await chats.send(item.id ?? null, question, item.selection, id => {
         item.id = id;
         item.accepted = true;
         if (item === activeSession) remember();
@@ -153,6 +159,8 @@ export function mountApp(app, layout, compact) {
         chatBody.querySelector('.xs-msg-ai:last-child p').textContent = turn.answer;
         if (atBottom) chatBody.scrollTop = chatBody.scrollHeight;
       });
+      item.model = result.model;
+      item.selection = null;
       item.turns = chats.toTurns(result.messages);
       item.generation = result.status;
       item.unread = item !== activeSession;
@@ -647,6 +655,7 @@ export function mountApp(app, layout, compact) {
     const pill = el('div', 'ui-model-pill');
 
     const modelBtn = el('button', 'ui-model-btn');
+    modelBtn.disabled = item.generation === 'running';
     modelBtn.type = 'button';
     modelBtn.setAttribute('aria-expanded', 'false');
     const modelLabel = el('span');
@@ -663,9 +672,9 @@ export function mountApp(app, layout, compact) {
         above: true,
         value: model.selected,
         groups,
-        onSelect(item) {
-          model.selected = item.value;
-          modelLabel.textContent = item.label;
+        onSelect(choice) {
+          item.selection = choice.ref;
+          modelLabel.textContent = choice.label;
         },
       });
     };
