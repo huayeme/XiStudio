@@ -45,8 +45,6 @@ export function mountApp(app, layout, compact) {
       openConfirmDialog({
         title: i18n.chat.discardTitle,
         description: i18n.chat.discardWarning,
-        confirmLabel: i18n.chat.discard,
-        cancelLabel: i18n.chat.keepEditing,
         tone: 'danger',
         onConfirm: () => resolve(true),
         onCancel: () => resolve(false),
@@ -291,7 +289,6 @@ export function mountApp(app, layout, compact) {
     const dialog = openConfirmDialog({
       title: single ? i18n.chat.deleteTitle : i18n.chat.deleteManyTitle(items.length),
       description: single ? i18n.chat.deleteWarning(items[0].title) : i18n.chat.deleteManyWarning,
-      confirmLabel: i18n.chat.delete,
       onCancel: () => sidebar.setConfirmDialog?.(null),
       onConfirm() {
         sidebar.setConfirmDialog?.(null);
@@ -414,7 +411,6 @@ export function mountApp(app, layout, compact) {
     const dialog = openConfirmDialog({
       title: i18n.security.logoutTitle,
       description: i18n.security.logoutText,
-      compact: true,
       tone: 'danger',
       onCancel: clearDialog,
       onConfirm() {

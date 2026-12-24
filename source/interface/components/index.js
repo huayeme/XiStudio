@@ -972,11 +972,11 @@ export function createNavigationModal({ title, categories, active, searchable = 
   };
 }
 
-export function openConfirmDialog({ title, description = '', confirmLabel = i18n.ui.confirm, cancelLabel = i18n.chat.cancel, tone = 'danger', compact = false, onConfirm, onCancel } = {}) {
+export function openConfirmDialog({ title, description = '', tone = 'danger', onConfirm, onCancel } = {}) {
   closeMenu({ restoreFocus: true });
   const previousFocus = document.activeElement;
   const backdrop = el('div', 'ui-backdrop');
-  const dialog = el('div', compact ? 'ui-dialog compact' : 'ui-dialog');
+  const dialog = el('div', 'ui-dialog');
   dialog.setAttribute('role', 'alertdialog');
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-label', title);
@@ -1003,8 +1003,8 @@ export function openConfirmDialog({ title, description = '', confirmLabel = i18n
   }
 
   const actions = el('div', 'ui-dialog-actions');
-  const cancelBtn = createButton(cancelLabel, { onClick: () => dismiss(false) });
-  const okBtn = createButton(confirmLabel, {
+  const cancelBtn = createButton(i18n.chat.cancel, { onClick: () => dismiss(false) });
+  const okBtn = createButton(i18n.ui.confirm, {
     variant: tone === 'danger' ? 'danger' : 'primary',
     onClick: () => dismiss(true),
   });

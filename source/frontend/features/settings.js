@@ -267,7 +267,7 @@ export function createSettings({
           ? createButton(i18n.settings.clear, {
               variant: 'destructive',
               onClick: () => openConfirmDialog({
-                title: i18n.settings.avatarTitle, description: i18n.settings.avatarText, confirmLabel: i18n.settings.clearAvatar,
+                title: i18n.settings.avatarTitle, description: i18n.settings.avatarText,
                 onConfirm() {
                   URL.revokeObjectURL(profileState.customAvatar);
                   profileState.customAvatar = null;
@@ -512,8 +512,6 @@ export function createSettings({
                 description: authorized
                   ? i18n.providers.revokeText
                   : i18n.providers.disconnectText,
-                cancelLabel: authorized ? i18n.providers.keep : i18n.chat.cancel,
-                confirmLabel: disconnectLabel,
                 async onConfirm() {
                   try {
                     applyCatalog(await logout(providerId));
@@ -760,7 +758,6 @@ export function createSettings({
                 onClick: () => openConfirmDialog({
                   title: i18n.models.removeTitle(source.name || source.id),
                   description: i18n.models.removeDescription(existing.name),
-                  confirmLabel: i18n.models.remove,
                   onConfirm: unavailable,
                 }),
               })
@@ -888,7 +885,6 @@ export function createSettings({
               onClick: () => openConfirmDialog({
                 title: i18n.custom.deleteTitle(existing.name),
                 description: i18n.custom.deleteWarning,
-                confirmLabel: i18n.chat.delete,
                 onConfirm: unavailable,
               }),
             })

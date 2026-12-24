@@ -94,7 +94,7 @@ html[data-theme="light"] .drawer-mode .xs-side { background: var(--bg-panel); }
 .xs-composer, .xs-chat-foot > .ui-alert-bar { flex: none; }
 .ui-backdrop { grid-template-columns: minmax(0, 1fr); }
 .ui-backdrop:has(> :is(.ui-dialog, .ui-search-modal)) { padding: var(--sp-4); }
-.ui-dialog { width: 100%; padding: var(--sp-4); border: 0; }
+.ui-dialog { padding: var(--sp-4); border: 0; }
 .ui-backdrop:has(> .ui-search-modal) { grid-template-rows: min(100%, 34rem); align-content: start; }
 
 .ui-input-target {

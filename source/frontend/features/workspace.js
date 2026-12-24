@@ -48,7 +48,7 @@ function renderResources(body, ctx, ws) {
     const remove = createIconButton('trash', {
       label: i18n.workspace.backupLabel(item.name), disabled: !trusted,
       onClick: () => openConfirmDialog({
-        title: i18n.workspace.confirmAction(i18n.workspace.backup, item.name), confirmLabel: i18n.workspace.backup,
+        title: i18n.workspace.confirmAction(i18n.workspace.backup, item.name),
         description: i18n.workspace.backupDescription(item.path),
         onConfirm: unavailable,
       }),
@@ -68,7 +68,7 @@ function renderResources(body, ctx, ws) {
       const remove = createButton(action, {
         variant: 'destructive', disabled: !trusted,
         onClick: () => openConfirmDialog({
-          title: i18n.workspace.confirmAction(action, pkg.name), confirmLabel: action,
+          title: i18n.workspace.confirmAction(action, pkg.name),
           description: pkg.managed ? i18n.workspace.uninstallWarning : i18n.workspace.removeWarning,
           onConfirm: unavailable,
         }),

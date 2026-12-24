@@ -908,7 +908,8 @@ html:has(.ui-attachment-dialog:modal) { overflow: hidden; }
 
 .ui-dialog {
   overflow-wrap: anywhere;
-  width: min(100%, var(--w-dialog));
+  width: fit-content;
+  max-width: min(100%, var(--w-dialog));
   max-height: 100%;
   overflow-y: auto;
   padding: var(--sp-6);
@@ -921,6 +922,7 @@ html:has(.ui-attachment-dialog:modal) { overflow: hidden; }
   gap: var(--gap-inline);
 }
 .ui-dialog-actions {
+  max-width: 100%;
   display: inline-grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -928,6 +930,11 @@ html:has(.ui-attachment-dialog:modal) { overflow: hidden; }
   align-items: center;
   gap: var(--gap-inline);
   margin-top: calc(var(--gap-actions) - var(--gap-inline));
+}
+
+.ui-dialog-actions > .ui-btn:not(.sm) {
+  min-width: 0;
+  padding-inline: var(--sp-5);
 }
 
 html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
@@ -1117,23 +1124,14 @@ html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
   padding-inline: var(--sp-2);
 }
 
-:is(.ui-dialog-actions, .ui-actions-group):has(> .ui-btn + .ui-btn) {
+.ui-actions-group:has(> .ui-btn + .ui-btn) {
   max-width: 100%;
   grid-auto-columns: minmax(0, var(--w-setting-short));
 }
-:is(.ui-dialog-actions, .ui-actions-group) > .ui-btn:not(.sm):not(:only-child) {
+.ui-actions-group > .ui-btn:not(.sm):not(:only-child) {
   width: var(--w-setting-short);
   max-width: 100%;
   min-width: 0;
-}
-.ui-dialog.compact {
-  width: fit-content;
-  max-width: min(100%, var(--w-dialog));
-}
-.ui-dialog.compact > .ui-dialog-actions { grid-auto-columns: 1fr; }
-.ui-dialog.compact > .ui-dialog-actions > .ui-btn {
-  width: auto;
-  padding-inline: var(--sp-5);
 }
 .ui-row-control:has(> .ui-btn + .ui-btn) { max-width: 100%; }
 .ui-row-control:has(> .ui-btn + .ui-btn) > .ui-btn:not(.sm) {
@@ -1147,7 +1145,7 @@ html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
 
 @media (max-width: 47.5em) {
 
-  :is(.ui-row-control, .ui-actions, .ui-dialog-actions) .ui-btn.sm { min-width: 80px; }
+  :is(.ui-row-control, .ui-actions) .ui-btn.sm { min-width: 80px; }
   .ui-modal { height: min(100%, 40rem); }
   .ui-modal-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .ui-modal-rail { border-right: 0; border-bottom: 1px solid var(--hairline); padding: var(--sp-3) var(--sp-4); }
@@ -1171,6 +1169,6 @@ html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
   .ui-kv-row { grid-template-columns: minmax(0, 1fr) auto; }
   .ui-kv-row > .ui-field { grid-column: 1; }
   .ui-kv-row > .ui-icon-btn { grid-column: 2; grid-row: 1; }
-  .ui-actions-group, .ui-dialog-actions { max-width: 100%; }
-  .ui-actions-group .ui-btn, .ui-dialog-actions .ui-btn { padding-inline: var(--sp-2); }
+  .ui-actions-group { max-width: 100%; }
+  .ui-actions-group .ui-btn { padding-inline: var(--sp-2); }
 }
