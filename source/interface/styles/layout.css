@@ -383,8 +383,13 @@ input.xs-sess-title {
   padding: var(--sp-6);
 }
 .xs-access-panel {
-  --h-md: var(--h-lg);
-  width: min(100%, 20rem);
+  --h-md: 44px;
+  --r-md: var(--r-xl);
+  --ink-btn: var(--access-blue);
+  --ink-btn-hover: var(--access-blue-hover);
+  --ink-btn-fg: #fff;
+  --ring: 0 0 0 4px color-mix(in srgb, var(--access-blue) 18%, transparent);
+  width: min(78vw, 19rem, 100%);
   margin: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -398,4 +403,16 @@ input.xs-sess-title {
 }
 .xs-access-form label.t-body { margin-bottom: var(--sp-1); }
 .xs-access-form .ui-field-error:empty { display: none; }
-.xs-access-form .ui-input { min-width: 0; }
+.xs-access-form .ui-input {
+  min-width: 0;
+  padding-inline-start: var(--sp-4);
+}
+.xs-access-form .ui-input:focus:not([aria-invalid="true"]) {
+  border-color: var(--access-blue);
+  box-shadow: var(--ring);
+}
+.xs-access-form .ui-btn.primary { font-weight: var(--fw-semibold); }
+.xs-access-form .ui-btn.primary:enabled:not(:focus-visible) {
+  box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--access-blue) 45%, transparent);
+}
+.xs-access-form .ui-btn.primary:active:enabled { background: var(--access-blue-pressed); }

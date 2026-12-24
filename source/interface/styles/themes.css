@@ -29,6 +29,9 @@ html[data-theme="light"] {
   --fg-muted: #717171;
   --fg-on-accent: #ffffff;
 
+  --access-blue: #0071e3;
+  --access-blue-hover: #0077ed;
+  --access-blue-pressed: #0063c8;
   --ink-btn: #191919;
   --ink-btn-hover: #333333;
   --ink-btn-fg: #ffffff;
@@ -100,6 +103,9 @@ html[data-theme="dark"] {
   --fg-muted: #afb2b8;
   --fg-on-accent: #101722;
 
+  --access-blue: #0a84ff;
+  --access-blue-hover: #2f95ff;
+  --access-blue-pressed: #0a7ae0;
   --ink-btn: #e1e3e6;
   --ink-btn-hover: #f1f2f4;
   --ink-btn-fg: var(--bg-subtle);
