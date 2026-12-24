@@ -1,3 +1,5 @@
 /PiSource/
 node_modules/
 /data/
+/config.json
+/temp/

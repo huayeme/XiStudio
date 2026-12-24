@@ -1,8 +1,8 @@
 import { i18n } from '../interface/i18n/index.js';
 import { createServer } from 'node:http';
-import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
-import { basename, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { basename } from 'node:path';
+import { loadConfig } from './config.js';
 import { ChatError, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } from '../adapter/index.js';
 import { createLogins } from './login.js';
 
@@ -40,10 +40,23 @@ async function body(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { return null; }
 }
 
-export async function createSite(directory, origin) {
+function authority(address, port) {
+  const host = address.includes(':') ? `[${address}]` : address;
+  return port === 80 ? host : `${host}:${port}`;
+}
+
+function allowedRequest(req) {
+  const { localAddress, localPort } = req.socket;
+  const { host, origin } = req.headers;
+  const address = localAddress.replace(/^::ffff:(?=\d+\.)/, '');
+  const loopback = address === '127.0.0.1' || address === '::1';
+  const validHost = host === authority(address, localPort) || (loopback && host === authority('localhost', localPort));
+  return validHost && (!origin || origin === `http://${host}`) && req.headers['sec-fetch-site'] !== 'cross-site';
+}
+
+export async function createSite(directory) {
   const workspace = await realpath(directory);
   if (!(await stat(workspace)).isDirectory()) throw new Error(i18n.server.invalidDirectory);
-  const publicHost = origin && new URL(origin).host;
   const logins = createLogins();
   const running = new Map();
   const idle = new Map();
@@ -57,10 +70,7 @@ export async function createSite(directory, origin) {
   }
 
   async function route(req, res) {
-    const { host, origin: from } = req.headers;
-    const allowed = origin || `http://${host}`;
-    if ((!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) && (!publicHost || publicHost !== host)) ||
-        (from && from !== allowed) || req.headers['sec-fetch-site'] === 'cross-site') {
+    if (!allowedRequest(req)) {
       return json(res, 403, { code: 'FORBIDDEN' });
     }
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');
@@ -145,12 +155,32 @@ export async function createSite(directory, origin) {
   return server;
 }
 
+export async function startSite(projectRoot) {
+  const { host, port, defaultWorkspace } = await loadConfig(projectRoot);
+  const server = await createSite(defaultWorkspace);
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, host, () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+  } catch (error) {
+    server.close();
+    const address = authority(host, port);
+    throw new Error(error.code === 'EADDRINUSE' ? i18n.server.occupied(address) : i18n.server.bind(address, error.code));
+  }
+  return server;
+}
+
 if (import.meta.main) {
-  const configured = process.env.XISTUDIO_WORKSPACE;
-  const directory = configured ? resolve(configured) : fileURLToPath(new URL('../../data/workspace/', import.meta.url));
-  if (!configured) await mkdir(directory, { recursive: true });
-  const server = await createSite(directory, process.env.XISTUDIO_ORIGIN);
-  server.listen(Number(process.env.PORT || 5600), '127.0.0.1', () => {
-    console.log(i18n.server.listening(server.address().port, directory));
-  });
+  try {
+    const server = await startSite();
+    const { address, port } = server.address();
+    console.log(i18n.server.listening(authority(address, port)));
+  } catch (error) {
+    console.error(i18n.server.failed(error.message));
+    process.exitCode = 1;
+  }
 }

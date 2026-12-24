@@ -1,4 +1,9 @@
 export const fixture = {
+  configDefaults: 'create defaults in the project root without overwriting configuration',
+  configInvalid: 'reject malformed, missing, duplicate and invalid fields without creating directories',
+  configPaths: 'resolve paths against the project and require existing custom workspaces',
+  configServer: 'use configured address, port and workspace without environment overrides or port fallback',
+  configAbort: 'reject invalid configuration before listening',
   chat: 'text chat with real SDK and local streaming provider',
   credentials: 'built-in directory and isolated credential lifecycle',
   contract: 'public session contract',
