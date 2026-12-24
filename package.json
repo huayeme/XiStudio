@@ -1,0 +1,7 @@
+{
+  "name": "xistudio",
+  "private": true,
+  "type": "module",
+  "scripts": {"test": "node --test source/adapter/*.test.js"},
+  "dependencies": {"@earendil-works/pi-coding-agent": "1.11.0"}
+}

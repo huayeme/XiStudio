@@ -1,0 +1,90 @@
+# XiStudio 文字会话接口 v1
+
+供 Node.js 后端使用。只从 `source/adapter/index.js` 导入，类型见 `index.d.ts`。不需要导入引擎包、解析原生事件或管理历史文件。
+
+## 从一次对话开始
+
+在 `source/backend/` 下使用以下代码（ESM）。`workspace` 是服务端查出的已授权目录绝对路径，`id` 是会话 ID。**只有明确传 `null` 才新建**，旧 ID 打不开时不自动新建。`push` 是同步函数，负责把事件写入当前连接，连接断开后直接返回。
+
+```js
+import { createChat, openChat, listChats, ChatError } from '../adapter/index.js';
+
+export async function reply(workspace, id, text, push) {
+  if (typeof text !== 'string' || !text.trim()) throw new ChatError('INVALID_INPUT', 'send');
+  const chat = id === null ? await createChat(workspace) : await openChat(workspace, id);
+  // 首先交付 ID，客户端才能在首轮结束前停止或重新连接。
+  push({ type: 'chat', id: chat.id });
+  const status = await chat.send(text, delta => push({ type: 'delta', text: delta }));
+  return { id: chat.id, status, messages: chat.history() };
+}
+
+export async function stop(workspace, id) {
+  const chat = await openChat(workspace, id);
+  await chat.stop();
+}
+
+export async function resume(workspace, id) {
+  const chat = await openChat(workspace, id);
+  return { id: chat.id, busy: chat.busy, messages: chat.history() };
+}
+
+export async function recent(workspace) {
+  return listChats(workspace);
+}
+```
+
+`reply`、`stop`、`resume`、`recent` 是上面的示例函数，不是适配层导出。示例不绑定 HTTP 协议。发送请求由服务端持有到结束；不要在发送期间锁住整个工作区，否则停止请求进不来。
+
+例如调用 `reply(workspace, null, '早上好', push)`，`push` 依次收到以下对象（分片次数不固定）：
+
+```json
+[{"type":"chat","id":"c1"},{"type":"delta","text":"你"},{"type":"delta","text":"好"}]
+```
+
+`reply` 成功返回：
+
+```json
+{"id":"c1","status":"done","messages":[{"role":"user","text":"早上好","timestamp":1780000000000},{"role":"assistant","text":"你好","timestamp":1780000000130}]}
+```
+
+续聊传回同一个 `id`。流式内容只做临时展示；结束后用 `messages` **替换**临时内容，不要再追加一次。示例中的事件是后端自行包装的，`send` 的回调只接收字符串。
+
+## 接口速查
+
+除 `history()`、`id`、`busy` 外均为异步接口。时间字段均为 Unix 毫秒。
+
+| 调用 | 返回值与规则 |
+| --- | --- |
+| `await createChat(workspace)` | 新 `Chat`。立即可按 ID 打开；尚未持久化的空会话可能不在列表中，关闭后或重启后不能保证找回。 |
+| `await openChat(workspace, id)` | `Chat`。同一进程按真实目录和 ID 复用打开中的请求及已打开的实例；不会自动创建。 |
+| `await listChats(workspace)` | 已持久化会话数组，例如 `[{"id":"c1","title":"早上好","updatedAt":1780000000130}]`。标题取名称或首条提问。无记录为 `[]`。 |
+| `chat.id`、`chat.busy` | 只读字符串和布尔值。ID 不透明；`busy` 是瞬时状态，不代替 `BUSY` 错误处理。 |
+| `chat.history()` | 当前分支已完成的文字消息数组，按对话顺序。字段见上例，`role` 仅 `user` 或 `assistant`。不返回工具、思考、附件或未结束的文本增量。 |
+| `await chat.send(text, onDelta?)` | 非空白字符串；可选同步回调 `(delta: string) => void`。返回 `done`（本轮结束，不保证有文字）、`stopped`（请求停止或被中止）、`truncated`（达到长度限制）。不等待异步回调。同步回调抛错后不再推送，本轮仍继续。 |
+| `await chat.stop()` | 无返回值。空闲时无操作；运行中请求停止，不能回滚已执行的工作。以原 `send` 结束为准，再发下一轮。 |
+| `await chat.close()` | 无返回值。释放共享实例，不删历史。重复关闭无操作；之后旧引用不能再读写。 |
+
+## 服务端必须处理的情况
+
+- **并发**：不同会话可并行，同一会话不排队。不要在两个工作进程中同时写同一会话；首版只支持单服务进程。共享目录里的任务仍可能操作同一个文件。
+- **断线**：不要因此调用 `stop`、`close` 或重发。用 `resume` 查已完成消息；若 `busy` 为真，稍后再查。不能重新订阅正在输出的增量。进程重启后只恢复已持久化的历史，不续跑。
+- **释放**：由服务端统一管理活动引用。最后一个使用者离开且发送结束后，对持有的 `chat` 调用 `await chat.close()`。不要每次请求结束都关，也不要长期积累闲置实例。若关闭时又有新请求，处理 `BUSY` 或 `CLOSED`。
+- **边界**：目录会解析符号链接。工作区不是权限沙箱；不能直接采用浏览器给出的路径。先在服务端校验真实目录的访问权限。工具仍可执行真实操作。只连接可信目录和配置。
+
+## 错误处理
+
+`history()` 同步抛错，异步方法拒绝 Promise。用 `err instanceof ChatError` 判断；按 `err.code` 分支，日志记录 `err.operation`（`create/open/list/history/send/stop/close`），不解析 `message`。示例：`{ "code": "BUSY", "operation": "send" }`。以下 HTTP 状态仅为映射示例。流已开始时改发失败事件，不再修改 HTTP 状态。
+
+| code | 建议 | 处理 |
+| --- | --- | --- |
+| `INVALID_WORKSPACE` | 400 | 目录不存在、不可访问或不是绝对目录，重新选择 |
+| `NOT_FOUND` | 404 | 此工作区没有该 ID，刷新列表，不自动新建 |
+| `INVALID_INPUT` | 400 | 检查空白文本或回调类型 |
+| `BUSY` | 409 | 正在运行，不能再次发送或关闭；等待或主动停止 |
+| `CLOSED` | 409 | 丢弃旧引用，按需重新打开 |
+| `SEND_FAILED` | 502 | 模型、授权或执行失败；核对历史与配置，不盲目重发 |
+| `ENGINE_FAILED` | 500 | 根据 `operation` 定位失败的操作；关闭失败时旧引用仍作废 |
+
+## 运行与验证
+
+Node.js 24，根目录 `npm ci`、`npm test`。运行前配置默认模型与凭据。当前依赖 Pi Coding Agent 1.11.0，默认使用运行账号的配置，可在启动前设置 `PI_CODING_AGENT_DIR`。不依赖 `PiSource/`。测试使用真实 SDK 和临时目录内的配置，模型由本机测试服务模拟，无需真实密钥。
