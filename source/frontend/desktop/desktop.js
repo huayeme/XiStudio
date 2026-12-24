@@ -14,7 +14,6 @@ export function mountSidebar({ compact, frame, side, pane, expand, collapse }) {
     syncSidebar();
     collapse.focus({ preventScroll: true });
   };
-  // 窄窗口用覆盖式侧栏，独立记录开合，不改变宽窗口的折叠偏好。
   const compactShade = el('div', 'xs-side-shade');
   function closeCompactSide() {
     if (!compactOpen) return;

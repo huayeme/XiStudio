@@ -78,7 +78,6 @@ function renderResources(body, ctx, ws) {
   }
 }
 
-// 只用来比较目录，不访问文件系统，也不改动显示的原路径。
 function directoryKey(dir) {
   const path = dir.replaceAll('\\', '/').replace(/\/+$/, '') || '/';
   return /^[a-z]:/i.test(path) ? path.toLowerCase() : path;

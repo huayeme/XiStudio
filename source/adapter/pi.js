@@ -35,7 +35,6 @@ function messages(manager) {
 
 async function connect(cwd, manager) {
   const { session } = await createAgentSession({ cwd, sessionManager: manager });
-  // Pi is still idle during asynchronous prompt validation. Reserve that gap too.
   let run = null;
   return {
     id: session.sessionId,
@@ -62,7 +61,6 @@ async function connect(cwd, manager) {
         await session.prompt(text, {
           preflightResult(result) {
             if (result === 'started' && run === 'stopping') {
-              // abort waits for idle; never await it inside a startup callback.
               earlyAbort = session.abort().then(() => true, () => false);
             }
           },
@@ -87,7 +85,6 @@ async function connect(cwd, manager) {
   };
 }
 
-// Only public display fields cross the boundary. Raw providers may contain headers and keys.
 function ref(model) {
   return model ? { provider: model.provider, id: model.id } : null;
 }
@@ -125,7 +122,6 @@ export function catalog(cwd) {
   }, !cwd);
 }
 
-// Only prompts and user-facing notices cross this boundary, never the returned credential.
 export function login(provider, method, interaction) {
   return withRuntime(async runtime => {
     const type = method === 'oauth' ? 'oauth' : 'api_key';

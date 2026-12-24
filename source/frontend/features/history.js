@@ -150,7 +150,6 @@ export function openHistory(modal, { title, workspace, createRow, onOpen, onRest
   return {
     renderList,
     syncCurrent() {
-      // 可以从侧栏或全局搜索切换对话。选择模式的高亮只跟随勾选。
       if (selecting) return;
       for (const row of rows) row.sync();
     },

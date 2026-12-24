@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupModel } from '../../tests/model.js';
 
-// Real SDK exchanges and file persistence, but never navigate or send traffic to a provider.
 test('provider sign-in over HTTP', {timeout: 30000}, async t => {
   const { cwd } = await setupModel(t);
   const { createSite } = await import('./server.js');

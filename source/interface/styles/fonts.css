@@ -1,4 +1,3 @@
-/* 保持升部与降部相差 80%，给单行输入框中的 p、g、j 留足下伸空间。 */
 @font-face {
   font-family: "Inter";
   src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2");

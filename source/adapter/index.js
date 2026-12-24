@@ -10,7 +10,6 @@ export class ChatError extends Error {
   }
 }
 
-// Keep engine exceptions, credentials and paths out of the public contract.
 async function invoke(operation, action) {
   try { return await action(); }
   catch {
@@ -31,7 +30,6 @@ export async function listChats(path) {
   return invoke('list', () => engine.list(cwd));
 }
 
-// The map owns live handles, never messages. Share even the first concurrent open.
 const live = new Map();
 const keyOf = (cwd, id) => JSON.stringify([cwd, id]);
 
@@ -110,7 +108,6 @@ export function getBuiltinCatalog() {
 }
 
 export async function setProviderKey(provider, key) {
-  // The native credential store supports command and environment references. Accept literal keys only.
   if (typeof provider !== 'string' || !provider || (key !== null &&
       (typeof key !== 'string' || !key.trim() || /^[!$]/.test(key.trim()) || /[\r\n]/.test(key)))) {
     throw new ChatError('INVALID_INPUT', 'provider');

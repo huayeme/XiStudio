@@ -33,7 +33,6 @@
 .xs-side-head {
   gap: var(--gap-inline);
   padding-left: var(--sp-3);
-  /* 收起按钮与会话状态栏共用水平中心。 */
   margin-inline-end: calc((var(--h-md) - var(--topbar-button)) / 2);
   box-shadow: none;
 }
@@ -88,7 +87,6 @@ html[data-theme="light"] .drawer-mode .xs-side { box-shadow: var(--shadow-md); }
   gap: var(--sp-1);
   text-align: left;
 }
-/* 没有行尾操作列时，标题和时间也要留出与行首相同的边距。 */
 .xs-sess-main:last-child { margin-inline-end: var(--sp-3); }
 .xs-sess-title {
   text-align: left;
@@ -123,7 +121,6 @@ input.xs-sess-title {
   color: var(--fg-muted);
 }
 .xs-sess-acts .ui-icon-btn { opacity: 0; pointer-events: none; }
-/* 触屏没有悬停，行尾操作始终可点。 */
 :root[data-mobile] .xs-sess-acts .ui-icon-btn,
 .xs-sess-acts .ui-icon-btn:has(.ui-dot),
 .xs-sess:hover .ui-icon-btn,
@@ -271,7 +268,6 @@ input.xs-sess-title {
   max-width: var(--w-chat);
 }
 
-/* Bare document message stream */
 .xs-stream {
   width: 100%;
   max-width: var(--w-chat);
@@ -324,7 +320,6 @@ input.xs-sess-title {
 .xs-history-list { overscroll-behavior: contain; }
 .xs-stream mark { background: transparent; color: var(--accent-fg); font-weight: var(--fw-medium); }
 
-/* 短字段与标签同行，右侧与标准操作按钮等宽。 */
 .ui-row:has(> .ui-row-control :is(.xs-default-thinking, .xs-profile-name)) {
   flex-wrap: nowrap;
 }

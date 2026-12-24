@@ -38,7 +38,6 @@ export function mountApp(app, layout, compact) {
 
   const frame = el('div', 'xs-app-frame');
 
-  // Sidebar
   const side = el('aside', 'xs-side');
   const sideHead = el('div', 'ui-topbar xs-side-head');
   const collapseSideBtn = createIconButton('sidebar', {
@@ -227,7 +226,6 @@ export function mountApp(app, layout, compact) {
       node.textContent = text;
       return;
     }
-    // 标题过长时只省略原名，保留分支编号。
     const line = el('span', 'xs-branch-title');
     line.append(el('span', '', base), text.slice(base.length));
     node.replaceChildren(line);
@@ -342,7 +340,6 @@ export function mountApp(app, layout, compact) {
   function createSessionRow(item, tag = 'div') {
     const root = el(tag, 'xs-sess ui-option');
     const main = el('span', 'xs-sess-main');
-    // 侧栏标题旁另有菜单，归档页则让整行成为一个按钮或复选框标签。
     const title = el(tag === 'div' ? 'button' : 'span', 'xs-sess-title t-body');
     const opener = tag === 'div' ? title : root;
     if (tag !== 'label') opener.type = 'button';
@@ -364,7 +361,6 @@ export function mountApp(app, layout, compact) {
   function appendSession(item) {
     const { root: row, title, sync } = createSessionRow(item);
     row.onclick = () => {
-      // 点回当前会话只收起抽屉，保留阅读位置和正在编辑的内容。
       if (item === activeSession && (mobile || sidebar.open)) return sidebar.close();
       selectSession(item);
     };
@@ -382,7 +378,6 @@ export function mountApp(app, layout, compact) {
     more.setAttribute('aria-expanded', 'false');
     more.onkeydown = event => {
       if (event.key !== 'Escape' || more.ariaExpanded !== 'true') return;
-      // 收起菜单后将焦点交还会话标题。
       closeMenu();
       title.focus({ preventScroll: true });
     };
@@ -404,7 +399,6 @@ export function mountApp(app, layout, compact) {
         dot.ariaLabel = '未读';
         if (mobile) return acts.append(dot);
       }
-      // 桌面未读点沿用菜单按钮的触控区域，悬停时不更换图标。
       more.replaceChildren(dot ?? moreIcon);
       more.title = more.ariaLabel = dot ? '未读，更多操作' : '更多操作';
       acts.append(more);
@@ -436,7 +430,6 @@ export function mountApp(app, layout, compact) {
   }));
   side.append(sideHead, newBtn, sideList, sideFoot);
 
-  // Chat pane
   const pane = el('div', 'xs-chat-pane');
   const chatTop = el('div', 'ui-topbar xs-chat-top');
   const chatTopLeft = el('div', 'xs-chat-top-left');
@@ -460,7 +453,6 @@ export function mountApp(app, layout, compact) {
 
   const chatBody = el('div', 'xs-chat-body');
   const chatFoot = el('div', 'xs-chat-foot');
-  // 引用或附件撑高输入区时，只让原本停在底部的对话跟随。
   let chatHeight = 0;
   new ResizeObserver(() => {
     const height = chatBody.clientHeight;
@@ -603,7 +595,6 @@ export function mountApp(app, layout, compact) {
     if (thinking) thinking.hidden = !appearance.thinking;
   }
 
-  // 输入框会随切换对话重建，附件和已解码的缩略图只留在本页对应的草稿中。
   const attachmentDrafts = new WeakMap();
 
   function buildComposer() {

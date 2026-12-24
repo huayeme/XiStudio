@@ -56,7 +56,6 @@ export function showCopyFeedback(button) {
   const check = iconEl('check');
   check.style.color = 'var(--success)';
   button.querySelector('.ui-icon').replaceWith(check);
-  // 再次点击会替换旧对勾，上一轮动画结束时不会提前恢复新图标。
   const fade = check.animate([{ opacity: 1 }, { opacity: 0 }], {
     delay: 1850, duration: 150, fill: 'forwards',
   });
@@ -131,7 +130,6 @@ export function createSegmented({ options, value, label = '', onChange } = {}) {
   };
 }
 
-// 原生 label 将上下留白计入触控区，不改变输入框的可见高度。
 export function withInputTarget(control) {
   if (!mobile || !control.matches?.('input.ui-input')) return control;
   const target = el('label', 'ui-input-target');
@@ -186,8 +184,8 @@ function attachmentSize(bytes) {
   return `${Number(bytes.toFixed(1))} ${units[unit]}`;
 }
 
-function previewAttachment(file) {
-  const dialog = el('dialog', 'ui-attachment-preview');
+function openAttachment(file) {
+  const dialog = el('dialog', 'ui-attachment-dialog');
   dialog.ariaLabel = file.name;
   const image = el('img');
   image.alt = file.name;
@@ -250,7 +248,7 @@ export function createAttachmentBar({ files = [], above = false } = {}) {
         const thumb = el('button', 'ui-attachment-thumb');
         thumb.type = 'button';
         thumb.title = thumb.ariaLabel = `放大 ${file.name}`;
-        thumb.onclick = () => previewAttachment(file);
+        thumb.onclick = () => openAttachment(file);
         const image = el('img');
         image.alt = '';
         image.onload = () => {
@@ -348,13 +346,12 @@ export function closeMenu({ restoreFocus = false } = {}) {
 
 document.addEventListener('pointerdown', event => {
   if (!activeMenu) return;
-  const target = /** @type {Node} */ (event.target);
+  const target = (event.target);
   if (!activeMenu.menu.contains(target) && !activeMenu.trigger.contains(target)) closeMenu();
 });
 document.addEventListener('keydown', event => {
   if (!activeMenu) return;
   if (event.key === 'Escape' || event.key === 'Tab') {
-    // Tab 先收起菜单，再由浏览器从触发按钮继续正向或反向导航。
     closeMenu({ restoreFocus: true });
   } else if (activeMenu.onKeyDown) {
     activeMenu.onKeyDown(event);
@@ -370,7 +367,6 @@ for (const event of ['resize', 'scroll']) {
 document.addEventListener('scroll', event => {
   if (!activeMenu) return;
   if (event.target instanceof Node && activeMenu.menu.contains(event.target)) return;
-  // 键盘动画或消息区滚动不代表用户要收起菜单。仅滚动触发器所在列表时关闭。
   if (activeMenu.reposition) {
     if (event.target === document) return activeMenu.reposition();
     if (!event.target.contains(activeMenu.trigger)) return;
@@ -391,7 +387,6 @@ export function openPopoverMenu({ trigger, groups, value, searchable = false, se
   let activeIndex = -1;
 
   const listEl = el('div', 'ui-menu-list');
-  // 浮层挂在 body 下，补回触发器的排版继承。分组、说明、搜索框仍用各自的语义样式。
   const type = getComputedStyle(trigger);
   for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']) {
     listEl.style[key] = type[key];
@@ -400,7 +395,6 @@ export function openPopoverMenu({ trigger, groups, value, searchable = false, se
   function revealOption() {
     const option = optionBtns[activeIndex];
     if (!mobile) return option.scrollIntoView({ block: 'nearest' });
-    // 仅移动选项列表，避免 WebView 将外层页面一并滚动。
     const row = option.getBoundingClientRect();
     const list = listEl.getBoundingClientRect();
     if (row.top < list.top) listEl.scrollTop += row.top - list.top;
@@ -424,22 +418,18 @@ export function openPopoverMenu({ trigger, groups, value, searchable = false, se
   }
   function positionMenu() {
     const rect = trigger.getBoundingClientRect();
-    // DOMRect 和 visualViewport 均使用 CSS 像素，按根字号换算菜单间距。
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const gap = rem * 0.3125;
     const margin = rem * 0.5;
     const viewport = window.visualViewport;
     const start = (viewport?.offsetLeft ?? 0) + margin;
     const available = Math.max(0, (viewport?.width ?? window.innerWidth) - 2 * margin);
-    // 优先等宽；内容较长时沿中轴展开，触及边缘后平移而不压缩内边距。
-    // 纯图标不代表内容宽度，只受可见区域限制。
     const limit = trigger.classList.contains('ui-icon-btn') ? available : Math.min(available, rect.width * MENU_MAX_WIDTH_RATIO);
     menu.style.width = `${Math.min(limit, Math.max(rect.width, contentWidth))}px`;
     const width = menu.getBoundingClientRect().width;
     const centered = rect.left + (rect.width - width) / 2;
     menu.style.left = `${Math.max(start, Math.min(centered, start + available - width))}px`;
 
-    // 输入法改变可见区域时，浮层跟随触发按钮，优先让列表内部滚动。
     if (mobile) {
       const top = (viewport?.offsetTop || 0) + margin;
       const bottom = top + (viewport?.height || window.innerHeight) - 2 * margin;
@@ -484,7 +474,6 @@ export function openPopoverMenu({ trigger, groups, value, searchable = false, se
         const idx = optionBtns.length;
         btn.onmouseenter = () => setActive(idx);
         btn.onclick = () => {
-          // 先归还焦点，选项回调打开的弹窗才能接管焦点并在关闭时返回这里。
           closeMenu({ restoreFocus: true });
           onSelect?.(item);
         };
@@ -513,7 +502,6 @@ export function openPopoverMenu({ trigger, groups, value, searchable = false, se
   renderList();
   menu.append(listEl);
   document.body.append(menu);
-  // 按完整列表的自然宽度测量一次，搜索过滤时保持宽度和中轴稳定。
   const contentWidth = menu.getBoundingClientRect().width;
   positionMenu();
 
@@ -648,7 +636,6 @@ export function createActionBar({ left = [], right = [] } = {}) {
   return bar;
 }
 
-// 两端共用滚动区外的底部操作栏。
 export function setFormActions(body, { submit, left, secondary, isDirty, syncSecondary }) {
   const bar = createActionBar(mobile
     ? { right: [left, secondary, submit] }
@@ -741,7 +728,6 @@ function buildSplitPane({ categories, active, searchable = false, searchPlacehol
   }
   rail.append(nav);
 
-  // Keep the current tab visible in the horizontal rail without scrolling the page.
   function revealSelection() {
     if (nav.scrollWidth <= nav.clientWidth) return;
     const current = navItems.find(item => item.cat.id === activeId);
@@ -795,7 +781,6 @@ function buildSplitPane({ categories, active, searchable = false, searchPlacehol
 
 export function trapModalTab(event, modal) {
   if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing) return;
-  // 子页切换、筛选和表单校验都会改变可聚焦的首尾控件。
   const controls = [...modal.querySelectorAll('button, input, textarea, select, a[href], [tabindex]')]
     .filter(node => node.tabIndex >= 0 && !node.matches(':disabled') && !node.closest('[inert]')
       && node.checkVisibility({ visibilityProperty: true }));
@@ -847,7 +832,6 @@ export function createNavigationModal({ title, categories, active, searchable = 
     onNavigate: select,
   });
 
-  /** @type {Array<{ el: HTMLElement, title: string, onBack?: () => void, isDirty?: () => boolean, refreshParent: boolean }>} */
   const stack = [];
 
   function syncHeader() {
@@ -916,7 +900,6 @@ export function createNavigationModal({ title, categories, active, searchable = 
   }
 
   let leaving = false;
-  // 返回只丢弃栈顶。关闭、跨分类和跨工作区离开时，整条编辑路径只确认一次。
   async function canLeave(topOnly = false) {
     if (leaving) return false;
     const top = stack.at(-1);

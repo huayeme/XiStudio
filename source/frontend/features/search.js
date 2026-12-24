@@ -15,13 +15,11 @@ export function mountSearch({
     const words = q.split(/\s+/);
     const matchText = text => words.every(w => text.toLowerCase().includes(w));
 
-    // 对话和搜索共用当前轮次，分支的输入草稿不算已发送消息。
     const sessions = workspaces.current.sessions.map((s, idx) => {
       const turns = s.turns ?? [];
       const detail = s.detail ?? turns.at(-1)?.question ?? '';
       return { ...s, idx, turns, detail };
     }).filter(s => !mobile || !s.archived);
-    // 只在实际命中的分组展示；摘要命中且没有对应消息时，保留会话入口。
     const titleHits = [];
     const msgHits = [];
     for (const s of sessions) {

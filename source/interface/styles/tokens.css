@@ -2,7 +2,6 @@
   --font-sans: "Inter", "HarmonyOS Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "HarmonyOS Sans SC", monospace;
 
-  /* Global typography scale */
   --fs-title: 1.25rem;
   --lh-title: 1.3;
   --fs-heading: 1rem;
@@ -21,7 +20,6 @@
   --fw-medium: 500;
   --fw-semibold: 600;
 
-  /* Spacing scale (0.25rem base grid) */
   --sp-1: 0.25rem;
   --sp-2: 0.5rem;
   --sp-3: 0.75rem;
@@ -30,24 +28,21 @@
   --sp-6: 1.5rem;
   --sp-8: 2rem;
 
-  /* Semantic layout & component spacing */
-  --gap-option: var(--sp-1);     /* 相邻列表项的底板间距 */
-  --gap-inline: var(--sp-2);     /* 同组相邻按钮与行内控件 */
-  --gap-control: var(--sp-3);    /* 控件块/列表与行内添加栏 */
-  --gap-item: var(--sp-3);       /* 设置行上下内边距 */
-  --gap-actions: var(--sp-5);    /* 内容底部到操作按钮栏 */
-  --gap-section: var(--sp-6);    /* 分区与分区之间 */
-  --pad-panel-y: var(--sp-6);    /* 弹窗/内容画布上下内边距 */
-  --pad-panel-x: var(--sp-8);    /* 弹窗/内容画布左右内边距 */
+  --gap-option: var(--sp-1);
+  --gap-inline: var(--sp-2);
+  --gap-control: var(--sp-3);
+  --gap-item: var(--sp-3);
+  --gap-actions: var(--sp-5);
+  --gap-section: var(--sp-6);
+  --pad-panel-y: var(--sp-6);
+  --pad-panel-x: var(--sp-8);
 
-  /* Radii */
   --r-sm: 6px;
   --r-md: 8px;
   --r-lg: 12px;
   --r-xl: 16px;
   --r-pill: 999px;
 
-  /* 固定控件与响应式布局尺寸 */
   --h-sm: 28px;
   --h-md: 32px;
   --h-lg: 38px;
@@ -57,7 +52,6 @@
   --h-modal: 36.25rem;
   --w-search: 35rem;
   --w-chat: 40rem;
-  /* 四列设置区：合并相邻列时包含中间的间距。 */
   --w-setting-long: 35rem;
   --w-setting-control: calc((var(--w-setting-long) - var(--gap-inline)) / 2);
   --w-setting-short: calc((var(--w-setting-control) - var(--gap-inline)) / 2);

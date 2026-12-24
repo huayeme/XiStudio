@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ChatError, loginProvider } from '../adapter/index.js';
 
-// Each answer belongs to one pending prompt. The SDK owns the actual sign-in flow.
 export function createLogins() {
   const answers = new Map();
   const active = new Set();

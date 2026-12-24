@@ -81,10 +81,9 @@ export function createSettings({
       return;
     }
     if (event.key !== 'Escape') return;
-    // 菜单、确认框和归档选择模式先处理自己的 Escape。
     if (document.querySelector('.ui-menu') || (event.target !== document.body && !stage.contains(event.target))) return;
     event.preventDefault();
-    event.stopPropagation(); // 同一次 Escape 不能继续关闭刚弹出的放弃更改确认框。
+    event.stopPropagation();
     settingsModal.escape();
   }
 
@@ -157,7 +156,6 @@ export function createSettings({
 
   const enabledModels = provider => provider.models.filter(model => model.enabled);
 
-  // 输入区和设置页共用同一份可用模型列表，不重绘正在输入的内容。
   const modelGroups = () => providersState.filter(p => p.connected).map(p => ({
     label: p.name,
     items: enabledModels(p).map(m => ({
@@ -438,7 +436,7 @@ export function createSettings({
           })));
         }
         if (!permitted || mismatch) {
-          sAuth.append(el('p', 't-caption', readOnly ? '仅预览，无法提交凭据' : mismatch
+          sAuth.append(el('p', 't-caption', readOnly ? '当前为只读模式，无法提交凭据' : mismatch
             ? '切换认证方式前，请先移除原凭据。' : '请通过 HTTPS 或本机访问。'));
         }
 
@@ -479,7 +477,6 @@ export function createSettings({
   }
 
   function openCustomProviderSubpage(existing) {
-    // 模型由编辑页直接保存；服务商表单只管理连接信息和开关。
     const models = existing?.models ?? [];
     const switches = new Map();
     const draft = {
@@ -506,7 +503,6 @@ export function createSettings({
             cost: { input: '', output: '', cacheRead: '', cacheWrite: '' },
             enabled: true,
           };
-      // 初值是数字，输入框回传字符串。按显示值比较，保留空值与 0 的区别。
       const modelSnapshot = () => JSON.stringify(modelDraft, (_, value) =>
         typeof value === 'number' ? String(value) : value);
       const initialModelSnapshot = modelSnapshot();
@@ -854,7 +850,6 @@ export function createSettings({
     const providerRow = createSettingRow('默认服务商', defProvider.root);
     s1.append(providerRow);
 
-    // 只替换联动的模型行，保留服务商选择器及其键盘焦点。
     let modelRow;
     function syncDefaultModel() {
       modelRow?.remove();

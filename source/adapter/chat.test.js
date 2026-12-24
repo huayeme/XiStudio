@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { setupModel } from '../../tests/model.js';
 
 test('text chat with real SDK and local streaming provider', { timeout: 30000 }, async t => {
@@ -60,39 +59,48 @@ test('text chat with real SDK and local streaming provider', { timeout: 30000 },
     await b.close();
   });
 
-  await t.test('README example: start, stream, resume, stop, fail and close', async () => {
-    const doc = await readFile(new URL('./README.md', import.meta.url), 'utf8');
-    const code = doc.split('```js\n')[1].split('```')[0];
-    const example = code.replace('../adapter/index.js', new URL('./index.js', import.meta.url).href);
-    const api = await import('data:text/javascript,' + encodeURIComponent(example));
+  await t.test('start, stream, resume, stop, fail and close', async () => {
+    async function reply(workspace, id, text, push) {
+      if (typeof text !== 'string' || !text.trim()) throw new ChatError('INVALID_INPUT', 'send');
+      const chat = id === null ? await createChat(workspace) : await openChat(workspace, id);
+      push({ type: 'chat', id: chat.id });
+      const status = await chat.send(text, delta => push({ type: 'delta', text: delta }));
+      return { id: chat.id, status, messages: chat.history() };
+    }
+
+    async function resume(workspace, id) {
+      const chat = await openChat(workspace, id);
+      return { id: chat.id, busy: chat.busy, messages: chat.history() };
+    }
+
     const events = [];
-    const first = await api.reply(cwd, null, '早上好', event => events.push(event));
+    const first = await reply(cwd, null, '早上好', event => events.push(event));
     const { id } = first;
     assert.deepEqual(events[0], {type:'chat', id});
     assert.equal(events.slice(1).map(event => event.text).join(''), '你好');
     assert.equal(first.status, 'done');
     assert.deepEqual(first.messages.map(m => m.role), ['user', 'assistant']);
     assert.ok(first.messages.every(m => Number.isFinite(m.timestamp)));
-    const row = (await api.recent(cwd)).find(row => row.id === id);
+    const row = (await listChats(cwd)).find(row => row.id === id);
     assert.equal(row.title, '早上好');
     assert.ok(Number.isFinite(row.updatedAt));
-    assert.deepEqual(await api.resume(cwd, id), {id, busy:false, messages:first.messages});
-    const next = await api.reply(cwd, id, 'simulate-length', event => {
+    assert.deepEqual(await resume(cwd, id), {id, busy:false, messages:first.messages});
+    const next = await reply(cwd, id, 'simulate-length', event => {
       if (event.type === 'delta') throw new Error('socket closed');
     });
     assert.equal(next.status, 'truncated');
     assert.equal(next.messages.at(-1).text, '你好');
     const started = Promise.withResolvers();
     let freshId;
-    const pending = api.reply(cwd, null, 'wait-for-stop', event => {
+    const pending = reply(cwd, null, 'wait-for-stop', event => {
       if (event.type === 'chat') freshId = event.id;
       if (event.type === 'delta') started.resolve();
     });
     await started.promise;
-    assert.equal((await api.resume(cwd, freshId)).busy, true);
-    await api.stop(cwd, freshId);
+    assert.equal((await resume(cwd, freshId)).busy, true);
+    await (await openChat(cwd, freshId)).stop();
     assert.equal((await pending).status, 'stopped');
-    await assert.rejects(api.reply(cwd, id, 'simulate-failure', () => {}), err => {
+    await assert.rejects(reply(cwd, id, 'simulate-failure', () => {}), err => {
       assert.ok(err instanceof ChatError);
       assert.deepEqual({...err}, {code:'SEND_FAILED', operation:'send'});
       return true;

@@ -1,6 +1,5 @@
 import { closeMenu, el } from '../../interface/components/index.js';
 
-// 手机端控制可见视口、手势和返回，控件和对话状态由主页面维护。
 function fitViewport() {
   const viewport = window.visualViewport;
   if (!viewport || viewport.scale !== 1) return;
@@ -64,7 +63,6 @@ export function mountSidebar({ frame, side, pane, expand, collapse }) {
   swipe(pane.querySelector('.xs-chat-body'), 1, open);
   swipe(side, -1, close);
   window.addEventListener('popstate', () => {
-    // 返回先退出抽屉内的浮层，不误关侧栏或提交删除。
     if (!side.hidden && !history.state?.drawer) {
       if (confirmDialog || document.querySelector('.ui-menu')) {
         history.pushState({ drawer: true }, '');
@@ -93,7 +91,6 @@ export function trackSearch(dialog) {
   };
 }
 
-// 设置只占用一条浏览器历史，内部逐级返回与 Escape 共用未保存保护和浮层优先级。
 export function trackSettings(root) {
   const state = { ...history.state, settings: true };
   const push = () => history.pushState(state, '');

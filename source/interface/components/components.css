@@ -6,7 +6,6 @@
 .ui-input,
 .ui-select-trigger { height: var(--h-md); }
 
-/* 1. Buttons */
 .ui-btn {
   position: relative;
   display: inline-flex;
@@ -69,7 +68,6 @@
   animation: ui-spin 720ms linear infinite;
 }
 
-/* 2. Icon Button (quiet ghost icon) */
 .ui-icon-btn {
   display: inline-grid;
   place-items: center;
@@ -81,7 +79,6 @@
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .ui-icon-btn svg { width: 18px; height: 18px; display: block; }
-/* 浮层展开、持续选中和短暂按下分别处理，触屏不保留悬停底色。 */
 @media (hover: hover) {
   :is(.ui-icon-btn, .ui-model-pill > button):enabled:hover { background: var(--bg-item-hover); color: var(--fg); }
 }
@@ -90,7 +87,6 @@
   background: var(--bg-item-selected);
   color: var(--fg);
 }
-/* 内嵌按钮下方已有控件底色，深色下不能再用同色悬停。 */
 .ui-attachment > .ui-icon-btn, .ui-input-action, .ui-search-clear {
   --bg-item-hover: var(--bg-hover);
   --bg-item-pressed: var(--bg-control-hover);
@@ -99,7 +95,6 @@
 .ui-icon-btn.sm { width: var(--h-sm); height: var(--h-sm); border-radius: var(--r-sm); }
 .ui-icon-btn.sm svg { width: 16px; height: 16px; }
 
-/* 侧栏、聊天和设置共用顶栏。分隔线画在内部，不占用居中空间。 */
 .ui-topbar {
   --topbar-button: 40px;
   display: flex;
@@ -113,7 +108,6 @@
 .ui-topbar .ui-icon-btn { width: var(--topbar-button); height: var(--topbar-button); }
 .ui-topbar .ui-icon-btn svg { width: 22px; height: 22px; }
 
-/* 3. Selection and switches */
 .ui-checkbox {
   flex: none;
   width: var(--sp-4);
@@ -168,7 +162,6 @@
   cursor: default;
 }
 
-/* 4. Segmented Control (borderless recessed soft track) */
 .ui-segmented {
   display: inline-grid;
   grid-auto-flow: column;
@@ -205,7 +198,6 @@
 }
 .ui-segmented > button:disabled { opacity: var(--disabled-opacity); cursor: default; }
 
-/* 5. Inputs & Validation (borderless soft fill at rest, quiet outline on focus) */
 .ui-input,
 .ui-textarea {
   width: 100%;
@@ -306,24 +298,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ui-attachment-preview {
+.ui-attachment-dialog {
   padding: 0;
   border: 0;
   border-radius: var(--r-lg);
   background: var(--bg-panel);
   box-shadow: var(--shadow-modal);
 }
-.ui-attachment-preview::backdrop { background: var(--scrim); }
-html:has(.ui-attachment-preview:modal) { overflow: hidden; }
-.ui-attachment-preview img {
+.ui-attachment-dialog::backdrop { background: var(--scrim); }
+html:has(.ui-attachment-dialog:modal) { overflow: hidden; }
+.ui-attachment-dialog img {
   display: block;
-  --preview-width: calc(100dvw - 2 * min(8dvw, var(--sp-8)));
-  min-width: min(16rem, var(--preview-width));
-  max-width: var(--preview-width);
+  --image-width: calc(100dvw - 2 * min(8dvw, var(--sp-8)));
+  min-width: min(16rem, var(--image-width));
+  max-width: var(--image-width);
   max-height: calc(100dvh - 2 * min(8dvh, var(--sp-8)));
   object-fit: contain;
 }
-.ui-attachment-preview > .ui-icon-btn {
+.ui-attachment-dialog > .ui-icon-btn {
   position: fixed;
   top: var(--sp-6);
   right: var(--sp-6);
@@ -391,7 +383,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
 }
 .ui-search-clear { position: absolute; right: 2px; }
 
-/* 6. Select (filled soft control surface matching inputs by default) */
 .ui-select-trigger {
   display: inline-flex;
   align-items: center;
@@ -440,7 +431,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
   box-shadow: var(--shadow-md);
   overflow-y: auto;
 }
-/* 分组操作菜单按内容展开，避免末组操作被选择列表的高度上限截断。 */
 .ui-menu:has(> .ui-menu-list > .ui-divider) { max-height: 55dvh; }
 .ui-menu-search { contain: inline-size; padding: var(--sp-1) var(--sp-1) var(--sp-2); }
 .ui-menu-search .ui-input:placeholder-shown { padding-right: var(--sp-2); text-overflow: ellipsis; }
@@ -449,7 +439,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
 .ui-menu-icon svg { width: 16px; height: 16px; }
 .ui-menu-group { padding: var(--sp-2) var(--sp-2) var(--sp-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
 
-/* 选中优先于短暂反馈。辅助字色只随当前行的底色变化。 */
 @media (hover: hover) {
   :where(.ui-option, .ui-row-link):not(:disabled):hover {
     background: var(--bg-item-hover);
@@ -486,7 +475,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
 .ui-menu-item:has(.ui-menu-icon) .ui-menu-label { flex-shrink: 1; }
 .ui-menu-meta { margin-left: auto; font-variant-numeric: tabular-nums; }
 
-/* 7. Merged Model + Thinking Trigger (Composer — ghost style) */
 .ui-model-pill {
   display: inline-flex;
   align-items: center;
@@ -530,7 +518,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
   .ui-model-pill:has(> button:hover) .ui-thinking-btn::before { opacity: 0; }
 }
 
-/* 8. Form Sections, Dividers & Rows */
 .ui-section { display: flex; flex-direction: column; }
 .ui-section + .ui-section,
 .ui-search + .ui-section { margin-top: var(--gap-section); }
@@ -561,7 +548,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
   gap: var(--gap-inline);
 }
 
-/* The first content block owns the gap so a collapsed section leaves no extra space. */
 .ui-section > :is(.ui-section-head, .ui-section-title) + :is(.ui-textarea, .ui-readonly-text, .ui-section-sub) {
   margin-top: var(--sp-4);
 }
@@ -588,7 +574,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
   padding: var(--gap-item) 0;
   border-bottom: 1px solid var(--hairline);
 }
-/* 整行可点击时，首尾也要保留高亮区域内的留白。 */
 :is(.ui-settings-content, .ui-modal-subpage-body) > .ui-row:not(.ui-row-link):first-child {
   padding-top: 0;
 }
@@ -600,7 +585,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
 }
 .ui-row.ui-row-switch { cursor: pointer; user-select: none; }
 .ui-row-text { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
-/* 设置面板只统一排版，颜色与交互状态由各控件自身管理。 */
 .ui-settings .ui-row-label { font-weight: var(--fw-medium); }
 .ui-settings .ui-input { font-size: var(--fs-control); }
 .ui-settings :is(.ui-btn, .ui-segmented > button, .ui-select-trigger) {
@@ -617,13 +601,11 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
 .ui-row-control .ui-field,
 .ui-row-control .ui-segmented,
 .ui-row-control .ui-select-trigger { width: var(--w-setting-control); }
-/* 长字段独占一行；两段和三段选择器共用中栏，内部等分。 */
 .ui-row-full { flex-direction: column; align-items: stretch; gap: var(--gap-inline); }
 .ui-row-full > .ui-row-control { width: min(100%, var(--w-setting-long)); }
 .ui-row-full > .ui-row-control > :is(.ui-input, .ui-input-wrap, .ui-field) { width: 100%; }
 .ui-row-control .ui-segmented { grid-auto-columns: minmax(0, 1fr); }
 .ui-row-control .ui-segmented > button { padding-inline: var(--sp-1); }
-/* 数值设置只占一列，整数与小数共用，含校验提示的字段也保持同宽。 */
 .ui-row:has(> .ui-row-control input:is([inputmode="numeric"], [inputmode="decimal"], [type="number"])) {
   flex-wrap: nowrap;
   & > .ui-row-control { width: var(--w-setting-short); max-width: 60%; }
@@ -683,7 +665,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
 .ui-row-link .ui-icon { color: var(--fg-secondary); }
 .ui-row-link svg { width: 18px; height: 18px; }
 
-/* 9. Unified-Header Same-Surface Settings Modal (Claude Settings structure) */
 .ui-backdrop {
   position: fixed;
   inset: 0;
@@ -811,7 +792,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
   overflow-y: auto;
 }
 
-/* Inline Alert / Guidance Bar */
 .ui-alert-bar {
   display: flex;
   align-items: center;
@@ -837,7 +817,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
 }
 .ui-alert-bar-text svg { width: 16px; height: 16px; flex: none; }
 
-/* Confirm Dialog */
 .ui-dialog {
   overflow-wrap: anywhere;
   width: min(100%, var(--w-dialog));
@@ -862,8 +841,6 @@ html:has(.ui-attachment-preview:modal) { overflow: hidden; }
   margin-top: calc(var(--gap-actions) - var(--gap-inline));
 }
 
-/* Global Search Modal */
-/* 输入位置固定，结果只向下展开。 */
 html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
   padding-top: 20dvh;
 }
@@ -960,7 +937,6 @@ html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
 }
 .ui-search-item-meta { flex: none; white-space: nowrap; }
 
-/* 11. Empty State */
 .ui-empty {
   display: flex;
   flex-direction: column;
@@ -980,7 +956,6 @@ html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
 }
 .ui-empty-icon svg { width: 20px; height: 20px; }
 
-/* 12. Toast */
 .ui-toast-host {
   position: fixed;
   top: max(env(safe-area-inset-top), var(--sp-4));
@@ -1024,7 +999,6 @@ html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
 .ui-toast[data-tone="error"] { color: var(--danger-fg); }
 .ui-toast[data-tone="error"] svg { color: var(--danger-fg); }
 
-/* Tag / Status indicator */
 .ui-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--success); }
 .ui-dot.muted { background: var(--fg-muted); opacity: .5; }
 .ui-dot.accent { background: var(--accent); }
@@ -1045,7 +1019,6 @@ html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
   min-width: var(--w-setting-short);
   padding-inline: var(--sp-2);
 }
-/* 并排按钮保持等宽，容器不足时按可用空间收缩。 */
 :is(.ui-dialog-actions, .ui-actions-group):has(> .ui-btn + .ui-btn) {
   max-width: 100%;
   grid-auto-columns: minmax(0, var(--w-setting-short));

@@ -1,7 +1,5 @@
-// 浏览器切换“桌面版网站”时会重新加载页面。挂载后不因旋转或软键盘重建会话。
 const root = document.documentElement;
 const ua = navigator.userAgent;
-// iOS 桌面站点可能仍沿用窄视口；手机横屏也可能超过普通侧栏断点。
 const desktopSafari = navigator.maxTouchPoints > 1 && /Macintosh/.test(ua);
 if (desktopSafari) document.querySelector('meta[name=viewport]').content = 'width=980';
 const compact = matchMedia('(max-width: 53.75em)');

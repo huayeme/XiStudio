@@ -2,7 +2,6 @@ import { workspaceEntries } from './workspace.js';
 
 export const archiveEntry = { catId: 'privacy', page: 'archive', title: '已归档对话', detail: '数据与隐私' };
 export const importEntry = { catId: 'privacy', title: '导入对话', detail: '数据与隐私' };
-// 只检索界面上的标题和设置项名称，分区说明仅用于展示。
 export const systemPromptEntry = { catId: 'models', page: 'systemPrompt', title: '系统提示词', detail: '模型与服务商' };
 function settingRows(catId, section, titles) {
   return titles.map(title => ({ catId, title, section, detail: section }));

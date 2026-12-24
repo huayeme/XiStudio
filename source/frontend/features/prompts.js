@@ -30,11 +30,11 @@ function renderPromptInput(body, label, draft, { rows, onChange }) {
 }
 
 function renderProjectPrompt(body, draft, sources) {
-  const preview = createFormSection('提示词预览');
-  const output = createReadOnlyText({ label: '提示词预览' });
-  preview.append(output);
+  const combinedSection = createFormSection('合并后的提示词');
+  const output = createReadOnlyText({ label: '合并后的提示词' });
+  combinedSection.append(output);
 
-  function updatePreview() {
+  function updateCombinedPrompt() {
     const parts = [
       draft.enabled && draft.body.trim(),
       ...sources.filter(file => draft.files[file.path]).map(file => file.text),
@@ -42,7 +42,7 @@ function renderProjectPrompt(body, draft, sources) {
     output.textContent = parts.filter(Boolean).join('\n') || '暂无内容';
   }
 
-  renderPromptInput(body, '项目指令', draft, { rows: 3, onChange: updatePreview });
+  renderPromptInput(body, '项目指令', draft, { rows: 3, onChange: updateCombinedPrompt });
   for (const [index, file] of sources.entries()) {
     const label = '使用' + file.label;
     const content = createReadOnlyText({ label: file.label + ' 正文（只读）', text: file.text });
@@ -54,7 +54,7 @@ function renderProjectPrompt(body, draft, sources) {
       onChange(value) {
         draft.files[file.path] = value;
         content.hidden = !value;
-        updatePreview();
+        updateCombinedPrompt();
       },
     });
     include.input.setAttribute('aria-controls', content.id);
@@ -62,8 +62,8 @@ function renderProjectPrompt(body, draft, sources) {
     section.append(content);
     body.append(section);
   }
-  body.append(preview);
-  updatePreview();
+  body.append(combinedSection);
+  updateCombinedPrompt();
 }
 
 export function openPromptPage(modal, prompt, sources) {

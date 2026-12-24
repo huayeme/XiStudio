@@ -84,7 +84,6 @@ export async function createSite(directory, origin) {
     }
     if (req.method === 'GET' && pathname === '/api/chats') {
       const chats = new Map((await listChats(workspace)).map(row => [row.id, row]));
-      // A first turn can be running before the engine writes its history.
       for (const [id, row] of running) chats.set(id, { ...row, title: chats.get(id)?.title || row.title, busy: true });
       return json(res, 200, { workspace, name: basename(workspace) || workspace,
         chats: [...chats.values()].sort((a, b) => b.updatedAt - a.updatedAt) });
@@ -117,7 +116,6 @@ export async function createSite(directory, origin) {
       push({ type: 'chat', id: chat.id });
       running.set(chat.id, { id: chat.id, title: text.slice(0, 64), updatedAt: Date.now() });
       try {
-        // The request owns the output stream, not the task. Disconnect never aborts it.
         const status = await chat.send(text, delta => push({ type: 'delta', text: delta }), model);
         push({ type: 'end', status, model: chat.model, messages: chat.history() });
       } finally { running.delete(chat.id); }
