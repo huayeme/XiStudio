@@ -1126,6 +1126,15 @@ html:not([data-mobile]) .ui-backdrop:has(> .ui-search-modal) {
   max-width: 100%;
   min-width: 0;
 }
+.ui-dialog.compact {
+  width: fit-content;
+  max-width: min(100%, var(--w-dialog));
+}
+.ui-dialog.compact > .ui-dialog-actions { grid-auto-columns: 1fr; }
+.ui-dialog.compact > .ui-dialog-actions > .ui-btn {
+  width: auto;
+  padding-inline: var(--sp-5);
+}
 .ui-row-control:has(> .ui-btn + .ui-btn) { max-width: 100%; }
 .ui-row-control:has(> .ui-btn + .ui-btn) > .ui-btn:not(.sm) {
   min-width: 0;

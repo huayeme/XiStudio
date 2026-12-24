@@ -414,7 +414,7 @@ export function mountApp(app, layout, compact) {
     const dialog = openConfirmDialog({
       title: i18n.security.logoutTitle,
       description: i18n.security.logoutText,
-      confirmLabel: i18n.security.logout,
+      compact: true,
       tone: 'danger',
       onCancel: clearDialog,
       onConfirm() {
