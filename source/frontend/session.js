@@ -23,10 +23,11 @@ export async function readSession() {
 }
 
 export async function request(path, data, signal) {
+  const binary = data instanceof Blob;
   const response = await fetch('../api/' + path, data === undefined ? { signal } : {
     method: 'POST', signal, keepalive: path === 'settings',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-    body: JSON.stringify(data),
+    headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-CSRF-Token': csrfToken },
+    body: binary ? data : JSON.stringify(data),
   });
   if (!response.ok) {
     const { code } = await response.json();

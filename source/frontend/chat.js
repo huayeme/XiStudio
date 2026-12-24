@@ -1,6 +1,7 @@
 import { request } from './session.js';
 import { i18n } from '../interface/i18n/index.js';
 const errors = {
+  UPLOAD_FAILED: i18n.chat.uploadFailed,
   BUSY: i18n.errors.busy,
   NOT_FOUND: i18n.errors.notFound,
   INVALID_INPUT: i18n.errors.invalidInput,
@@ -27,8 +28,32 @@ export const list = async () => (await request('chats')).json();
 export const historyOf = async id => (await request('chat?id=' + encodeURIComponent(id))).json();
 export const stop = async id => (await request('stop', { id })).json();
 
-export async function send(id, text, model, initialPrompt, onId, onDelta) {
-  const response = await request('send', { id, text, model, initialPrompt });
+const uploaded = new WeakMap();
+
+export async function upload(files, id, signal) {
+  const tokens = [];
+  let chat = id ?? files.map(file => uploaded.get(file)?.chat).find(Boolean);
+  for (const file of files) {
+    let record = uploaded.get(file);
+    if (!record || record.chat !== chat) {
+      const params = new URLSearchParams({ name: file.name });
+      if (chat) params.set('id', chat);
+      try {
+        record = await (await request('upload?' + params, file, signal)).json();
+      } catch {
+        signal.throwIfAborted();
+        throw new Error('UPLOAD_FAILED');
+      }
+      uploaded.set(file, record);
+      chat = record.chat;
+    }
+    tokens.push(record.token);
+  }
+  return tokens;
+}
+
+export async function send(id, text, model, initialPrompt, attachments, onId, onDelta) {
+  const response = await request('send', { id, text, model, initialPrompt, attachments });
   return readStream(response, event => {
     if (event.type === 'chat') onId(event.id);
     if (event.type === 'delta') onDelta(event.text);
@@ -52,8 +77,8 @@ async function readStream(response, onEvent) {
 
 export function toTurns(messages) {
   const turns = [];
-  for (const { role, text } of messages) {
-    if (role === 'user') turns.push({ question: text, answer: '' });
+  for (const { role, text, attachments } of messages) {
+    if (role === 'user') turns.push({ question: text, attachments, answer: '' });
     else {
       if (!turns.length) turns.push({ answer: '' });
       const turn = turns.at(-1);

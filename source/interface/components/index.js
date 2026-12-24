@@ -205,7 +205,8 @@ function openAttachment(file) {
   dialog.showModal();
 }
 
-export function createAttachmentBar({ files = [], above = false } = {}) {
+export function createAttachmentBar({ files = [], above = false, readOnly = false } = {}) {
+  const entries = new Map();
   const root = el('div', 'ui-attachments');
   root.setAttribute('role', 'group');
   root.ariaLabel = i18n.ui.attachment;
@@ -236,6 +237,7 @@ export function createAttachmentBar({ files = [], above = false } = {}) {
   function addFiles(items) {
     for (const file of items) {
       const item = el('div', 'ui-attachment');
+      entries.set(item, file);
       const info = el('div', 'ui-attachment-info');
       info.title = file.name;
       const name = el('span', 'ui-attachment-name t-body');
@@ -246,24 +248,30 @@ export function createAttachmentBar({ files = [], above = false } = {}) {
       const icon = iconEl('fileText', 'ui-attachment-icon');
       item.append(icon, info);
       if (file.type?.startsWith('image/')) {
-        const thumb = el('button', 'ui-attachment-thumb');
-        thumb.type = 'button';
-        thumb.title = thumb.ariaLabel = i18n.ui.zoom(file.name);
-        thumb.onclick = () => openAttachment(file);
+        const local = file instanceof Blob;
+        const thumb = el(readOnly ? 'span' : 'button', 'ui-attachment-thumb');
+        if (!readOnly) {
+          thumb.type = 'button';
+          thumb.title = thumb.ariaLabel = i18n.ui.zoom(file.name);
+          thumb.onclick = () => openAttachment(file);
+        }
         const image = el('img');
         image.alt = '';
-        image.onload = () => {
-          URL.revokeObjectURL(image.src);
-          icon.replaceWith(thumb);
+        if (!local) image.loading = 'lazy';
+        image.onload = () => { if (local) URL.revokeObjectURL(image.src); };
+        image.onerror = () => {
+          if (local) URL.revokeObjectURL(image.src);
+          thumb.replaceWith(icon);
         };
-        image.onerror = () => URL.revokeObjectURL(image.src);
         thumb.append(image);
-        image.src = URL.createObjectURL(file);
+        icon.replaceWith(thumb);
+        image.src = local ? URL.createObjectURL(file) : '../api/preview?token=' + encodeURIComponent(file.token);
       }
-      item.append(createIconButton('close', {
+      if (!readOnly) item.append(createIconButton('close', {
         label: i18n.ui.remove(file.name),
         onClick() {
           const next = item.nextElementSibling || item.previousElementSibling;
+          entries.delete(item);
           item.remove();
           root.hidden = !root.childElementCount;
           root.dispatchEvent(new Event('input'));
@@ -279,12 +287,13 @@ export function createAttachmentBar({ files = [], above = false } = {}) {
   }
 
   function clear() {
+    entries.clear();
     root.replaceChildren();
     root.hidden = true;
   }
 
   addFiles(files);
-  return { root, addButton, addFiles, clear };
+  return { root, addButton, addFiles, clear, get files() { return [...entries.values()]; } };
 }
 
 export function createPasswordInput({ placeholder = '', value = '', showLabel = i18n.ui.showPassword, hideLabel = i18n.ui.hidePassword } = {}) {

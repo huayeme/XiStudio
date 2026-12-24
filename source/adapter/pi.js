@@ -1,4 +1,6 @@
 import { i18n } from '../interface/i18n/index.js';
+import { constants } from 'node:fs';
+import { open as openFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { agentRuntime } from './runtime.js';
 
@@ -19,8 +21,8 @@ export async function list(cwd) {
   }));
 }
 
-export function create(cwd) {
-  return connect(cwd, SessionManager.create(cwd));
+export function create(cwd, id) {
+  return connect(cwd, SessionManager.create(cwd, undefined, { id }));
 }
 
 export async function open(cwd, id) {
@@ -31,11 +33,27 @@ export async function open(cwd, id) {
   return connect(cwd, manager);
 }
 
+const attachmentEntry = 'xistudio.attachments';
+
+async function originalImage(file) {
+  const handle = await openFile(file.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size !== file.size || info.nlink !== 1) throw new Error(i18n.errors.sendFailed);
+    return { type: 'image', mimeType: file.type, data: await handle.readFile('base64') };
+  } finally { await handle.close(); }
+}
+
 function messages(manager) {
-  return manager.getBranch().flatMap(entry => {
+  return manager.getBranch().flatMap((entry, index, branch) => {
     if (entry.type !== 'message') return [];
     const { role, timestamp, content } = entry.message;
     if (role !== 'user' && role !== 'assistant') return [];
+    const previous = branch[index - 1];
+    if (role === 'user' && previous?.type === 'custom' && previous.customType === attachmentEntry) {
+      const { text, attachments } = previous.data;
+      return [{ role, timestamp, text, attachments }];
+    }
     const text = typeof content === 'string' ? content :
       content.filter(part => part.type === 'text').map(part => part.text).join('');
     return text ? [{ role, text, timestamp }] : [];
@@ -53,6 +71,14 @@ async function connect(cwd, manager) {
     systemPrompt: '',
     appendSystemPrompt: [],
     extensionFactories: [pi => {
+      pi.on('context', (event, ctx) => {
+        if (ctx.model?.input.includes('image')) return;
+        for (const message of event.messages) {
+          if (message.role === 'user' && Array.isArray(message.content)) {
+            message.content = message.content.filter(part => part.type !== 'image');
+          }
+        }
+      });
       pi.on('before_agent_start', ({ systemPromptOptions }) => {
         if (!instructions) return;
         if (instructions.system) systemPromptOptions.customPrompt = instructions.system;
@@ -62,6 +88,7 @@ async function connect(cwd, manager) {
     }],
   });
   await resourceLoader.reload();
+  settingsManager.applyOverrides({ images: { autoResize: false } });
   const { session } = await createAgentSession({ cwd, agentDir, sessionManager: manager, settingsManager, resourceLoader });
   let run = null;
   return {
@@ -69,7 +96,7 @@ async function connect(cwd, manager) {
     get model() { return ref(session.model); },
     get busy() { return run !== null || !session.isIdle; },
     history: () => messages(manager),
-    async send(text, onDelta, selection, prompts) {
+    async send(text, onDelta, selection, prompts, files) {
       instructions = prompts;
       run = 'sending';
       let reason, rejected, unsubscribe, earlyAbort;
@@ -79,7 +106,25 @@ async function connect(cwd, manager) {
           if (!model) throw new Error(i18n.errors.unknownModel);
           await session.setModel(model, { persist: false });
         }
+        const images = [];
+        let metadata;
+        let input = text;
+        if (files.length) {
+          const attachments = files.map(({ token, name, type, size }) => ({ token, name, type, size }));
+          metadata = { text, attachments };
+          input = [text, i18n.agent.attachments(files.map(file => JSON.stringify(file.path)).join('\n'))].filter(Boolean).join('\n\n');
+          if (session.model?.input.includes('image') && !settingsManager.getBlockImages()) {
+            for (const file of files) if (file.type) images.push(await originalImage(file));
+          }
+          if (!manager.getBranch().some(entry => entry.type === 'message' && entry.message.role === 'user')) {
+            manager.appendSessionInfo((text.trim() || files[0].name).slice(0, 64));
+          }
+        }
         unsubscribe = session.subscribe(event => {
+          if (metadata && event.type === 'message_end' && event.message.role === 'user') {
+            manager.appendCustomEntry(attachmentEntry, metadata);
+            metadata = undefined;
+          }
           if (event.type === 'message_end' && event.message.role === 'assistant') {
             reason = event.message.stopReason;
             rejected = reason === 'error' && /^(?:HTTP\s+)?401\b/i.test(event.message.errorMessage ?? '');
@@ -88,7 +133,9 @@ async function connect(cwd, manager) {
             onDelta(event.assistantMessageEvent.delta);
           }
         });
-        await session.prompt(text, {
+        await session.prompt(input, {
+          images: images.length ? images : undefined,
+          expandPromptTemplates: !files.length,
           preflightResult(result) {
             if (result === 'started' && run === 'stopping') {
               earlyAbort = session.abort().then(() => true, () => false);

@@ -20,6 +20,8 @@ export const fixture = {
   databaseClose: 'release the shared database connection when the server closes',
   prompts: 'apply persisted prompts by scope from the next message without changing user history',
   promptStorage: 'share only system instructions across workspaces after restart',
+  uploads: 'stream originals, isolate uploads and persist attachment-only messages across model switches',
+  uploadSafety: 'reject traversal, symlinks, unowned files and invalid upload requests',
   promptIsolation: 'ignore instruction files on new and reopened chats',
   localRuntime: 'keep credentials, settings, skills and conversations local without inheriting host provider credentials',
   agentLinks: 'reject links to external agent directories and credentials',

@@ -35,7 +35,7 @@ export async function setupModel(t) {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
-  await writeFile(join(dir,'models.json'), JSON.stringify({providers:{fixture:{baseUrl,api:'openai-completions',apiKey:'test',models:[{id:'local'},{id:'alt/model'}]}}}));
+  await writeFile(join(dir,'models.json'), JSON.stringify({providers:{fixture:{baseUrl,api:'openai-completions',apiKey:'test',models:[{id:'local'},{id:'alt/model',input:['text','image']}]}}}));
   await writeFile(join(dir,'settings.json'), JSON.stringify({defaultProvider:'fixture',defaultModel:'local',retry:{enabled:false}}));
   return { root, cwd, requests };
 }

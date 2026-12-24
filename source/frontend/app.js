@@ -89,7 +89,8 @@ export function mountApp(app, layout, compact, preferences) {
       });
       renderSessions();
       const saved = sessions.find(item => item.id === sessionStorage.getItem(selectionKey));
-      const blank = activeSession.mode === 'empty' && !activeSession.messageDraft && !activeSession.initialPrompt;
+      const blank = activeSession.mode === 'empty' && !activeSession.messageDraft &&
+        !activeSession.initialPrompt && !attachmentDrafts.get(activeSession)?.files.length;
       if (saved && blank && !document.querySelector('.ui-backdrop')) selectSession(saved);
       else if (activeSession.id) remember();
     } catch (error) { showToast(chats.errorText(error), 'error'); }
@@ -117,6 +118,7 @@ export function mountApp(app, layout, compact, preferences) {
   }
 
   async function stopReply(item) {
+    if (item.upload) return item.upload.abort();
     if (!item.id || (!item.accepted && item.sending)) {
       item.stopRequested = true;
       return;
@@ -125,16 +127,18 @@ export function mountApp(app, layout, compact, preferences) {
     catch (error) { showToast(chats.errorText(error), 'error'); }
   }
 
-  async function sendText(item, text) {
-    if (item.sending || item.loading || !text) return;
+  async function sendMessage(item, text, files) {
+    if (item.sending || item.loading || (!text && !files.length)) return;
     const { choice, hint } = composerModel(item.selection ?? item.model);
     if (!choice) return showToast(hint);
     clearTimeout(item.poll);
-    const question = item.quoteDraft ? `> ${item.quoteDraft}\n\n${text}` : text;
-    const turn = { question, answer: '', pending: true };
+    const quote = item.quoteDraft;
+    const question = quote ? `> ${quote}\n\n${text}` : text;
+    const turn = { question, attachments: files, answer: '', pending: true };
+    attachmentDrafts.get(item).clear();
     item.turns ??= [];
     item.turns.push(turn);
-    item.title ||= text.slice(0, 64);
+    item.title ||= (text || files[0].name).slice(0, 64);
     Object.assign(item, { mode: 'chat', generation: 'running', time: i18n.chat.justNow, sending: true,
       accepted: false, stopRequested: false, messageDraft: '', quoteDraft: '' });
     const index = sessions.indexOf(item);
@@ -144,7 +148,11 @@ export function mountApp(app, layout, compact, preferences) {
     renderAppFrame();
     if (!mobile) chatFoot.querySelector('textarea')?.focus({ preventScroll: true });
     try {
-      const result = await chats.send(item.id ?? null, question, choice.ref, item.initialPrompt, id => {
+      item.upload = new AbortController();
+      const tokens = await chats.upload(files, item.id, item.upload.signal);
+      item.upload.signal.throwIfAborted();
+      delete item.upload;
+      const result = await chats.send(item.id ?? null, question, choice.ref, item.initialPrompt, tokens, id => {
         delete item.initialPrompt;
         item.id = id;
         item.accepted = true;
@@ -166,8 +174,15 @@ export function mountApp(app, layout, compact, preferences) {
     } catch (error) {
       item.generation = 'error';
       item.turns.pop();
-      if (!item.messageDraft) item.messageDraft = question;
-      showToast(chats.errorText(error), 'error');
+      if (!item.quoteDraft) item.quoteDraft = quote;
+      item.messageDraft = [item.quoteDraft === quote ? text : question, item.messageDraft].filter(Boolean).join('\n');
+      const draft = attachmentDrafts.get(item);
+      if (files.length) {
+        const pending = draft.files;
+        draft.clear();
+        draft.addFiles([...files, ...pending]);
+      }
+      if (!item.upload?.signal.aborted) showToast(chats.errorText(error), 'error');
       if (error.message === 'NO_MODEL' || error.message === 'MODEL_UNAVAILABLE') settings.loadCatalog();
       if (!item.id) {
         sessions.splice(sessions.indexOf(item), 1);
@@ -176,6 +191,7 @@ export function mountApp(app, layout, compact, preferences) {
         renderSessions();
       }
     } finally {
+      delete item.upload;
       item.sending = false;
       sessionViews.get(item)?.();
       if (item === activeSession) renderAppFrame(true);
@@ -624,7 +640,10 @@ export function mountApp(app, layout, compact, preferences) {
       label: i18n.chat.branchQuestion, size: 'sm', onClick: unavailable,
     });
     promptActions.append(createIconButton('copy', { label: i18n.chat.copyQuestion, size: 'sm', onClick: e => copyText(promptText.textContent, { button: e.currentTarget }) }), quotePrompt, editPrompt, forkPrompt);
-    user.append(promptText, promptActions);
+    if (turn.attachments?.length) {
+      user.append(createAttachmentBar({ files: turn.attachments, readOnly: true }).root);
+    }
+    if (turn.question) user.append(promptText, promptActions);
 
     const reply = el('div', 'xs-msg-ai');
     const replyActions = el('div', 'xs-msg-actions');
@@ -646,7 +665,7 @@ export function mountApp(app, layout, compact, preferences) {
       quote.append(iconEl('quote'), el('span', 'ui-alert-bar-text t-caption', turn.quote));
       user.prepend(quote);
     }
-    user.hidden = !turn.question;
+    user.hidden = !turn.question && !turn.attachments?.length;
     stream.append(user, reply);
     writableActions.push(quotePrompt, editPrompt, forkPrompt, quoteReply, regenerateReply, forkReply);
     idleActions.push(editPrompt, forkPrompt, regenerateReply, forkReply);
@@ -809,8 +828,7 @@ export function mountApp(app, layout, compact, preferences) {
     };
     sendBtn.onclick = () => {
       if (item.generation === 'running') return stopReply(item);
-      if (!attachments.root.hidden) return showToast(i18n.chat.textOnly);
-      sendText(item, ta.value.trim());
+      sendMessage(item, ta.value.trim(), attachments.files);
     };
     syncComposer();
     bar.append(left, right);

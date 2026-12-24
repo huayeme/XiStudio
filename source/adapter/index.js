@@ -35,9 +35,9 @@ export async function listChats(path) {
 const live = new Map();
 const keyOf = (cwd, id) => JSON.stringify([cwd, id]);
 
-export async function createChat(path) {
+export async function createChat(path, reservedId) {
   const cwd = await directory(path, 'create');
-  const instance = await invoke('create', () => engine.create(cwd));
+  const instance = await invoke('create', () => engine.create(cwd, reservedId));
   const key = keyOf(cwd, instance.id);
   const chat = handle(instance, key);
   live.set(key, Promise.resolve(chat));
@@ -72,19 +72,22 @@ function handle(instance, key) {
       try { return instance.history(); }
       catch { throw new ChatError('ENGINE_FAILED', 'history'); }
     },
-    async send(text, onDelta = () => {}, model = null, instructions = {}) {
+    async send(text, onDelta = () => {}, model = null, instructions = {}, files = []) {
       check('send');
       if (instance.busy) throw new ChatError('BUSY', 'send');
       if (!instructions || typeof instructions !== 'object' || Array.isArray(instructions) ||
           Object.entries(instructions).some(([name, value]) => !['system', 'project', 'session'].includes(name) || typeof value !== 'string')) {
         throw new ChatError('INVALID_INPUT', 'send');
       }
-      if (typeof text !== 'string' || !text.trim() || typeof onDelta !== 'function' || (model !== null && !validModel(model))) {
+      if (!Array.isArray(files) || files.some(file => !file || typeof file.path !== 'string' || !isAbsolute(file.path))) {
+        throw new ChatError('INVALID_INPUT', 'send');
+      }
+      if (typeof text !== 'string' || (!text.trim() && !files.length) || typeof onDelta !== 'function' || (model !== null && !validModel(model))) {
         throw new ChatError('INVALID_INPUT', 'send');
       }
       return invoke('send', () => instance.send(text, delta => {
         try { onDelta(delta); } catch { onDelta = () => {}; }
-      }, model, instructions));
+      }, model, instructions, files));
     },
     async stop() {
       check('stop');

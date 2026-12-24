@@ -14,7 +14,7 @@ export function browser(base, initialCookie = '') {
         ...(data !== undefined && { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken || '' }),
         ...headers,
       },
-      body: JSON.stringify(data),
+      body: Buffer.isBuffer(data) ? data : JSON.stringify(data),
     });
     const issued = response.headers.get('set-cookie');
     if (issued) cookie = issued.split(';')[0];

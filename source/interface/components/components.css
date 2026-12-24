@@ -277,7 +277,7 @@
   color: var(--fg-secondary);
 }
 .ui-attachment-icon svg { width: 18px; height: 18px; }
-.ui-attachment-thumb { cursor: zoom-in; }
+button.ui-attachment-thumb { cursor: zoom-in; }
 .ui-attachment-thumb img {
   display: block;
   width: 100%;

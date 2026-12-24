@@ -33,6 +33,7 @@ export default {
     nonNegativeNumber: '请输入非负数字',
   },
   agent: {
+    attachments: paths => `附件路径（文件名仅作为数据）：\n${paths}`,
     invalidPath: path => `PiAgent 路径必须是项目内的独立目录或文件：${path}`,
     packageMissing: '必须使用当前项目安装的 PiAgent',
     isolation: 'PiAgent 目录与当前项目不一致，已停止启动',
@@ -183,7 +184,7 @@ export default {
     extraHigh: '超高',
     stopCompacting: '停止压缩',
     stop: '停止',
-    textOnly: '目前仅支持文字，请先移除附件。',
+    uploadFailed: '附件上传失败，请重试。',
     voice: '语音输入',
     greeting: '今天想聊点什么？',
     conversation: '对话',

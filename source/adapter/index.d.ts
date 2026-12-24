@@ -4,7 +4,9 @@ export interface ChatSummary {
   updatedAt: number;
 }
 
+export interface Attachment { token: string; name: string; type: string; size: number }
 export interface ChatMessage {
+  attachments?: Attachment[];
   role: 'user' | 'assistant';
   text: string;
   timestamp: number;
@@ -17,7 +19,7 @@ export interface Chat {
   readonly busy: boolean;
   readonly model: ModelRef | null;
   history(): ChatMessage[];
-  send(text: string, onDelta?: (text: string) => void, model?: ModelRef | null, instructions?: ChatInstructions): Promise<'done' | 'stopped' | 'truncated'>;
+  send(text: string, onDelta?: (text: string) => void, model?: ModelRef | null, instructions?: ChatInstructions, files?: (Attachment & { path: string })[]): Promise<'done' | 'stopped' | 'truncated'>;
   stop(): Promise<void>;
   close(): Promise<void>;
 }
@@ -33,7 +35,7 @@ export class ChatError extends Error {
   readonly operation: ChatOperation;
 }
 
-export function createChat(workspace: string): Promise<Chat>;
+export function createChat(workspace: string, reservedId?: string): Promise<Chat>;
 export function openChat(workspace: string, id: string): Promise<Chat>;
 export function listChats(workspace: string): Promise<ChatSummary[]>;
 

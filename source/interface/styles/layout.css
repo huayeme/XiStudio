@@ -320,6 +320,7 @@ input.xs-sess-title {
   max-width: 82%;
   gap: var(--sp-1);
 }
+.xs-msg-user .ui-attachments { justify-content: flex-end; }
 .xs-msg-user > span {
   max-width: 100%;
   background: var(--bg-control);

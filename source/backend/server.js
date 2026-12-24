@@ -7,6 +7,7 @@ import { loadConfig } from './config.js';
 import { openPreferences } from './preferences.js';
 import { openDatabase } from './database.js';
 import { createPrompts, validPrompt } from './prompts.js';
+import { createUploads } from './uploads.js';
 import { createVoice } from './voice.js';
 import { createAccess } from './access.js';
 import { body, json } from './http.js';
@@ -78,6 +79,8 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     }
     if (await access.handle(req, res, pathname)) return;
     if (req.method === 'GET' && !pathname.startsWith('/api/')) return serveFile(pathname, res);
+    if (req.method === 'POST' && pathname === '/api/upload') return uploads.upload(req, res, searchParams);
+    if (req.method === 'GET' && pathname === '/api/preview') return uploads.preview(res, searchParams.get('token'));
     if (pathname === '/api/prompt') return prompts.handle(req, res, searchParams);
     if (pathname === '/api/voice') return voice.settings(req, res);
     if (pathname === '/api/settings' || pathname === '/api/avatar') return preferences(req, res, pathname);
@@ -113,15 +116,25 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     if (req.method !== 'POST' || !['/api/send', '/api/stop'].includes(pathname)) {
       return json(res, 404, { code: 'NOT_FOUND' });
     }
-    const { id, text, model, initialPrompt } = await body(req) ?? {};
+    const { id, text, model, initialPrompt, attachments = [] } = await body(req) ?? {};
     const send = pathname === '/api/send';
     const validId = (send && id === null) || (typeof id === 'string' && id.length > 0);
     const invalidPrompt = initialPrompt !== undefined && (!send || id !== null || !validPrompt(initialPrompt));
-    if (invalidPrompt || !validId || (send && (typeof text !== 'string' || !text.trim()))) {
+    if (invalidPrompt || !validId || (send && (typeof text !== 'string' || (!text.trim() && !attachments?.length)))) {
       return json(res, 400, { code: 'INVALID_INPUT' });
     }
     if (send) await checkModel(model);
-    const chat = id === null ? await createChat(workspace) : await openChat(workspace, id);
+    const batch = await uploads.resolve(attachments, id);
+    if (!batch) return json(res, 400, { code: 'INVALID_INPUT' });
+    const draft = id === null && batch.chat;
+    if (draft && !uploads.claim(draft)) return json(res, 409, { code: 'BUSY' });
+    let chat;
+    try {
+      chat = id === null ? await createChat(workspace, batch.chat ?? undefined) : await openChat(workspace, id);
+    } catch (error) {
+      if (draft) uploads.release(draft);
+      throw error;
+    }
     try {
       if (!send) {
         await chat.stop();
@@ -134,9 +147,9 @@ export async function createSite({ defaultWorkspace, dataDir }) {
         if (!res.destroyed) res.write(JSON.stringify(event) + '\n');
       };
       push({ type: 'chat', id: chat.id });
-      running.set(chat.id, { id: chat.id, title: text.slice(0, 64), updatedAt: Date.now() });
+      running.set(chat.id, { id: chat.id, title: (text.trim() || batch.files[0].name).slice(0, 64), updatedAt: Date.now() });
       try {
-        const status = await chat.send(text, delta => push({ type: 'delta', text: delta }), model, instructions);
+        const status = await chat.send(text, delta => push({ type: 'delta', text: delta }), model, instructions, batch.files);
         push({ type: 'end', status, model: chat.model, messages: chat.history() });
       } finally { running.delete(chat.id); }
       res.end();
@@ -155,13 +168,14 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     });
   });
   const database = await openDatabase(dataDir);
-  let access, voice, prompts, preferences;
+  let access, voice, prompts, preferences, uploads;
   try {
     preferences = await openPreferences(dataDir, database);
     try { access = createAccess(database); }
     catch (error) { throw new Error(i18n.access.storage, { cause: error }); }
-    prompts = createPrompts(database, workspace, async id =>
-      running.has(id) || (await listChats(workspace)).some(chat => chat.id === id));
+    const hasChat = async id => running.has(id) || (await listChats(workspace)).some(chat => chat.id === id);
+    prompts = createPrompts(database, workspace, hasChat);
+    uploads = await createUploads(database, dataDir, workspace, hasChat);
     voice = createVoice(database);
     voice.attach(server, (req, socket) => !!req.headers.origin && allowedRequest(req) && access.authorizeVoice(req, socket));
   } catch (error) {
