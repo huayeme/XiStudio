@@ -51,3 +51,15 @@ export function getCatalog(workspace: string): Promise<Catalog>;
 export function getBuiltinCatalog(): Promise<Catalog>;
 export function setProviderKey(provider: string, key: string | null): Promise<void>;
 export function setDefaultModel(workspace: string, model: ModelRef): Promise<void>;
+
+export interface LoginPrompt {
+  label: string; hint?: string; secret: boolean;
+  choices?: { id: string; label: string; description?: string }[];
+}
+export interface LoginInteraction {
+  signal?: AbortSignal;
+  ask(step: LoginPrompt, signal: AbortSignal): Promise<string>;
+  show(notice: {text?: string; url?: string; code?: string}): void;
+}
+export function loginProvider(provider: string, method: 'oauth' | 'apikey', interaction: LoginInteraction): Promise<void>;
+export function logoutProvider(provider: string): Promise<void>;

@@ -115,7 +115,7 @@ export function catalog(cwd) {
       const authMode = stored.get(p.id) === 'oauth' ? 'oauth' :
         stored.has(p.id) || supports.includes('apikey') ? 'apikey' : supports[0];
       return { id: p.id, name: p.name || p.id, supports, connected, authMode,
-        removable: stored.get(p.id) === 'api_key', models };
+        removable: stored.has(p.id), models };
     });
     const settings = cwd && SettingsManager.create(cwd);
     const provider = settings?.getDefaultProvider();
@@ -125,24 +125,50 @@ export function catalog(cwd) {
   }, !cwd);
 }
 
-export function providerKey(provider, key) {
+// Only prompts and user-facing notices cross this boundary, never the returned credential.
+export function login(provider, method, interaction) {
   return withRuntime(async runtime => {
-    const type = (await runtime.listCredentials()).find(c => c.providerId === provider)?.type;
-    if (key === null) {
-      if (type !== 'api_key') return false;
-      await runtime.logout(provider);
-    } else {
-      if (type === 'oauth' || !runtime.getProvider(provider)?.auth?.apiKey?.login) return false;
-      let supplied = false;
-      await runtime.login(provider, 'api_key', {
-        async prompt(question) {
-          if (supplied || question.type !== 'secret') throw new Error('Interactive login required');
-          supplied = true;
-          return key;
-        },
-        notify() {},
-      });
-    }
+    const type = method === 'oauth' ? 'oauth' : 'api_key';
+    const auth = runtime.getProvider(provider)?.auth;
+    if (!(method === 'oauth' ? auth?.oauth : auth?.apiKey)?.login) return false;
+    const stored = (await runtime.listCredentials()).find(c => c.providerId === provider);
+    if (stored && stored.type !== type) return false;
+    await runtime.login(provider, type, {
+      signal: interaction.signal,
+      async prompt(q) {
+        const choices = q.options?.map(({ id, label, description }) => ({ id, label, description }));
+        const signal = AbortSignal.any([interaction.signal, q.signal].filter(Boolean));
+        const answer = await interaction.ask({
+          label: q.message, hint: q.placeholder, choices, secret: q.type === 'secret' || q.type === 'manual_code',
+        }, signal);
+        signal.throwIfAborted();
+        if (typeof answer !== 'string' || (choices && !choices.some(c => c.id === answer)) ||
+            (q.type === 'secret' && !answer.trim()) ||
+            (type === 'api_key' && (/^[!$]/.test(answer.trim()) || /[\r\n]/.test(answer)))) {
+          throw new Error('Invalid login response');
+        }
+        return answer.trim();
+      },
+      notify(event) {
+        if (event.type === 'device_code') {
+          interaction.show({ url: event.verificationUriComplete || event.verificationUri, code: event.userCode });
+        } else if (event.type === 'auth_url') {
+          interaction.show({ url: event.url, text: event.instructions });
+        } else {
+          interaction.show({ text: event.message });
+          for (const link of event.links ?? []) interaction.show({ url: link.url, text: link.label });
+        }
+      },
+    });
+    return true;
+  });
+}
+
+export function logout(provider, keyOnly = false) {
+  return withRuntime(async runtime => {
+    const entry = (await runtime.listCredentials()).find(c => c.providerId === provider);
+    if (!entry || (keyOnly && entry.type !== 'api_key')) return false;
+    await runtime.logout(provider);
     return true;
   });
 }

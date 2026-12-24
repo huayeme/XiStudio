@@ -1,4 +1,5 @@
-import { catalog, saveKey, saveDefault } from '../chat.js';
+import { openLogin } from './login.js';
+import { catalog, logout, saveDefault } from '../chat.js';
 import { unavailable } from '../unavailable.js';
 import {
   closeMenu,
@@ -380,14 +381,20 @@ export function createSettings({
     let secret = '';
     let modelQuery = '';
     const isDirty = () => !!secret;
-    async function changeKey(key) {
-      try {
-        const result = await saveKey(provider.id, key);
+    function startLogin() {
+      openLogin(settingsModal, provider, authMode, secret, async () => {
         secret = '';
-        applyCatalog(result);
         settingsModal.clearSubpages({ refreshRoot: true });
-        showToast(key === null ? '已移除保存的密钥' : '已保存密钥，尚未验证额度与权限', 'success');
-      } catch { showToast('无法更新密钥，请检查服务商和认证方式', 'error'); }
+        await loadCatalog();
+        showToast(authMode === 'oauth' ? '服务商登录成功' : '已保存密钥，尚未验证额度与权限', 'success');
+      });
+    }
+    async function disconnect() {
+      try {
+        applyCatalog(await logout(provider.id));
+        settingsModal.clearSubpages({ refreshRoot: true });
+        showToast('已移除本机保存的凭据', 'success');
+      } catch { showToast('移除凭据失败，请重新检查授权状态', 'error'); }
     }
     settingsModal.pushSubpage({
       title: provider.name, layout: 'single', onBack, isDirty,
@@ -402,23 +409,37 @@ export function createSettings({
           });
           sAuth.append(createSettingRow('认证方式', authSeg.root));
         }
-        const canWrite = !readOnly && window.isSecureContext && authMode === 'apikey' &&
-          provider.supports.includes('apikey') && !(provider.connected && provider.authMode === 'oauth');
-        if (canWrite) {
-          const keyInput = createPasswordInput({ placeholder: provider.removable ? '已保存，输入新密钥可替换' : '输入密钥', value: secret });
+        const permitted = !readOnly && window.isSecureContext;
+        const mismatch = provider.removable && provider.authMode !== authMode;
+        const canWrite = permitted && !mismatch;
+        if (authMode === 'apikey' && provider.supports.includes('apikey')) {
+          const keyInput = createPasswordInput({ placeholder: provider.removable && !mismatch ? '已保存，输入新密钥可替换' : '输入密钥', value: secret });
           keyInput.input.autocomplete = 'off';
+          keyInput.input.disabled = !canWrite;
           keyInput.input.oninput = () => { secret = keyInput.input.value.trim(); };
           sAuth.append(createSettingRow(keyLabel, keyInput.root, { fullWidth: true }));
-          if (provider.removable) sAuth.append(createSettingRow('已保存的密钥', createButton('移除', {
-            variant: 'destructive', onClick: () => openConfirmDialog({
-              title: `移除 ${provider.name} 的密钥？`, description: '会影响共享这份配置的其他应用。',
-              confirmLabel: '移除', onConfirm: () => changeKey(null),
+          sAuth.append(createSettingRow('分步登录', createButton('继续', {
+            disabled: !canWrite, onClick: startLogin,
+          }), { description: '适用于需要账号、区域等额外信息的服务商' }));
+        } else if (authMode === 'oauth') {
+          const connected = provider.authMode === 'oauth' && provider.removable;
+          sAuth.append(createSettingRow('OAuth 账号', createButton(connected ? '重新登录' : '前往授权', {
+            variant: 'primary', disabled: !canWrite, onClick: startLogin,
+          })));
+        }
+        if (provider.removable) {
+          const oauth = provider.authMode === 'oauth';
+          const label = oauth ? '退出登录' : '移除密钥';
+          sAuth.append(createSettingRow(oauth ? '已登录 OAuth 账号' : '已保存的密钥', createButton(label, {
+            variant: 'destructive', disabled: !permitted, onClick: () => openConfirmDialog({
+              title: `${provider.name}：${label}？`, description: '移除本机保存的凭据，会影响共享此配置的应用，不会注销服务商账号。',
+              confirmLabel: label, onConfirm: disconnect,
             }),
           })));
-        } else {
-          const hint = readOnly ? '仅预览服务商和模型目录' : authMode === 'oauth' && provider.connected && provider.authMode === 'oauth'
-            ? '已配置 OAuth' : !window.isSecureContext ? '请使用 HTTPS 或本机访问' : '请在服务端完成授权';
-          sAuth.append(el('p', 't-caption', hint));
+        }
+        if (!permitted || mismatch) {
+          sAuth.append(el('p', 't-caption', readOnly ? '仅预览，无法提交凭据' : mismatch
+            ? '切换认证方式前，请先移除原凭据。' : '请通过 HTTPS 或本机访问。'));
         }
 
         const searchModels = createSearchInput({
@@ -450,14 +471,8 @@ export function createSettings({
         else renderModelRows();
 
         container.append(sAuth, sModels);
-        if (!canWrite) return;
-        const save = createButton('保存', {
-          variant: 'submit', async onClick() {
-            save.disabled = true;
-            await changeKey(secret);
-            save.disabled = !secret;
-          },
-        });
+        if (!canWrite || authMode !== 'apikey') return;
+        const save = createButton('保存', { variant: 'submit', onClick: startLogin });
         setFormActions(container, { submit: save, isDirty });
       },
     });
@@ -767,7 +782,7 @@ export function createSettings({
         function renderPickerList() {
           while (customRow.nextSibling) customRow.nextSibling.remove();
           const q = query.trim().toLowerCase();
-          const available = providersState.filter(p => !p.custom && !p.connected);
+          const available = providersState.filter(p => !p.custom && !p.connected && !p.removable);
           const matched = available.filter(p =>
             !q || p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q));
 
@@ -802,7 +817,7 @@ export function createSettings({
       content.append(loadError ? createButton('重新加载服务商', { onClick: loadCatalog }) : el('p', 't-caption', '正在读取服务商…'));
       return;
     }
-    const connectedProviders = providersState.filter(p => p.connected);
+    const connectedProviders = providersState.filter(p => p.connected || p.removable);
     async function persistDefault() {
       const { provider, model: id } = defaultModelState;
       if (!id) return;

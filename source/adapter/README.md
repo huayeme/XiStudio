@@ -110,7 +110,17 @@ export async function firstReply(workspace, provider, id, text, push) {
 
 - `await getCatalog(workspace)` → `{ providers, defaultModel, readOnly }`。每项服务商提供 `id/name/supports/connected/authMode/removable/models`。`supports` 为认证方式数组（`apikey`、`oauth`），`connected` 表示引擎识别到配置，不保证密钥有效。`models` 只含对话模型，提供 `id/name/contextWindow/maxTokens/image/thinking/enabled`。`enabled` 表示当前可选。目录不包含请求头、密钥和令牌。
 - `await getBuiltinCatalog()` 只读取内置目录，不合并本机配置、用户服务商、授权状态或默认模型。`readOnly: true`。公开展示只用这个接口，不要公开管理接口。
-- `await setProviderKey(provider, key)` → `void`。仅支持一次密钥输入的原生登录。传 `null` 仅移除已存 API Key，不删除环境变量、OAuth 或外部配置。OAuth 登录、多步骤认证及自定义端点配置在服务端完成。仅通过可信通道提交密钥，不记录请求体。
+- `await setProviderKey(provider, key)` → `void`。仅支持一次密钥输入的原生登录。传 `null` 仅移除已存 API Key，不删除环境变量、OAuth 或外部配置。OAuth 和多步骤登录使用下述交互接口。仅通过可信通道提交密钥，不记录请求体。
 - `await setDefaultModel(workspace, { provider, id })` → `void`。仅接受可用模型，写入共享配置的全局默认值，不切换已有会话。工作区原生配置可能覆盖默认值。密钥和默认模型都作用于同一配置目录，非单个浏览器。
 - `chat.model` 为当前 `{ provider, id }` 或 `null`；`send` 第三个参数可选。指定后在本轮发送前切换，仅作用于这个会话；省略则由引擎恢复或选择。切换失败不自动换用其他模型发送。
 - `operation` 增加 `catalog/provider/defaultModel/model`。无效输入返回 `INVALID_INPUT`，目录与配置操作失败返回 `ENGINE_FAILED`，本轮切换或生成失败返回 `SEND_FAILED`。写入失败时先重新读取状态，勿自动重试。
+
+### 服务商交互登录与退出
+
+`await loginProvider(providerId, method, { signal, ask, show })`。`method` 从该服务商的 `supports` 中选择 `apikey` 或 `oauth`。登录可能有多步，只有整个 Promise 成功才表示引擎已保存凭据；不返回密钥或令牌。API Key 保存成功不代表已验证余额或权限。
+
+- `show({text?, url?, code?})`：同步展示进度、授权链接或用户设备码。用纯文本显示，链接由用户点击打开；设备码不是要回传给后端的授权码。引擎自行轮询。
+- `ask({label, hint?, choices?, secret}, signal)`：返回 `Promise<string>`。存在 `choices` 时展示每项 `label`，提交选中的 `id`。否则展示输入框，`secret` 字段需遮掩。允许非敏感字段按提示留空。浏览器回调无法到达服务端时，按提示粘贴授权码或完整回调地址。不要自行换取令牌。
+- 外层 `signal` 取消整个流程；单步 `signal` 取消时立即撤下该输入并拒绝等待中的 Promise，例如本机回调已成功。单步取消不表示整个登录失败。不要记录链接、设备码、回答或凭据。
+- `await logoutProvider(providerId)`：移除本机存储的 API Key 或 OAuth 授权，不注销第三方账号，不删除外部环境配置。`removable` 表示存在可移除的本机凭据。切换认证方式前先由用户确认移除旧凭据。登录或退出后重新 `getCatalog(workspace)`。
+- 后端使用 `POST /api/provider-login` 发起登录，逐行读取通知与提示；`POST /api/provider-answer` 以一次性 `{id,value}` 回答。关闭登录页取消请求；同一服务商登录中不可重复发起。`POST /api/provider-logout` 传入 `{provider}` 完成退出。

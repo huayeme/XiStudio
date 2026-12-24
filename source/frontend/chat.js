@@ -11,16 +11,20 @@ export function errorText(error) {
   return errors[error.message] || '连接异常，请重新打开对话核对进度。';
 }
 
-async function request(path, data) {
+async function request(path, data, signal) {
   const response = await fetch('../api/' + path, data && {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
   });
   if (!response.ok) throw new Error((await response.json()).code);
   return response;
 }
 
 export const catalog = async () => (await request('models')).json();
-export const saveKey = async (provider, key) => (await request('provider-key', { provider, key })).json();
+export const logout = async provider => (await request('provider-logout', { provider })).json();
+export const answer = async (id, value, signal) => (await request('provider-answer', { id, value }, signal)).json();
+export async function login(provider, method, signal, onEvent) {
+  return readStream(await request('provider-login', { provider, method }, signal), onEvent);
+}
 export const saveDefault = async selection => (await request('default-model', selection)).json();
 export const list = async () => (await request('chats')).json();
 export const historyOf = async id => (await request('chat?id=' + encodeURIComponent(id))).json();
@@ -28,16 +32,22 @@ export const stop = async id => (await request('stop', { id })).json();
 
 export async function send(id, text, model, onId, onDelta) {
   const response = await request('send', { id, text, model });
+  return readStream(response, event => {
+    if (event.type === 'chat') onId(event.id);
+    if (event.type === 'delta') onDelta(event.text);
+  });
+}
+
+async function readStream(response, onEvent) {
   let buffer = '';
   for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
     const lines = (buffer + chunk).split('\n');
     buffer = lines.pop();
     for (const line of lines) {
       const event = JSON.parse(line);
-      if (event.type === 'chat') onId(event.id);
-      if (event.type === 'delta') onDelta(event.text);
       if (event.type === 'error') throw new Error(event.code);
       if (event.type === 'end') return event;
+      onEvent(event);
     }
   }
   throw new Error('DISCONNECTED');

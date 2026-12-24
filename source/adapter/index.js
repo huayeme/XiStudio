@@ -115,7 +115,30 @@ export async function setProviderKey(provider, key) {
       (typeof key !== 'string' || !key.trim() || /^[!$]/.test(key.trim()) || /[\r\n]/.test(key)))) {
     throw new ChatError('INVALID_INPUT', 'provider');
   }
-  if (!await invoke('provider', () => engine.providerKey(provider, key?.trim() ?? null))) {
+  if (key === null) return logoutProvider(provider, true);
+  let supplied = false;
+  await loginProvider(provider, 'apikey', {
+    async ask(step) {
+      if (supplied || !step.secret) throw new Error('Interactive login required');
+      supplied = true;
+      return key;
+    },
+    show() {},
+  });
+}
+
+export async function loginProvider(provider, method, interaction) {
+  if (typeof provider !== 'string' || !provider || !['oauth', 'apikey'].includes(method) ||
+      typeof interaction?.ask !== 'function' || typeof interaction.show !== 'function') {
+    throw new ChatError('INVALID_INPUT', 'provider');
+  }
+  if (!await invoke('provider', () => engine.login(provider, method, interaction))) {
+    throw new ChatError('INVALID_INPUT', 'provider');
+  }
+}
+
+export async function logoutProvider(provider, keyOnly = false) {
+  if (typeof provider !== 'string' || !provider || !await invoke('provider', () => engine.logout(provider, keyOnly))) {
     throw new ChatError('INVALID_INPUT', 'provider');
   }
 }

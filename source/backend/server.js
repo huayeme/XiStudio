@@ -2,7 +2,8 @@ import { createServer } from 'node:http';
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ChatError, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel } from '../adapter/index.js';
+import { ChatError, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } from '../adapter/index.js';
+import { createLogins } from './login.js';
 
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
 const statusCodes = { INVALID_INPUT: 400, NOT_FOUND: 404, BUSY: 409, CLOSED: 409, SEND_FAILED: 502 };
@@ -42,6 +43,7 @@ export async function createSite(directory, origin) {
   const workspace = await realpath(directory);
   if (!(await stat(workspace)).isDirectory()) throw new Error('工作区必须是目录');
   const publicHost = origin && new URL(origin).host;
+  const logins = createLogins();
   const running = new Map();
   const idle = new Map();
   function releaseLater(chat) {
@@ -65,9 +67,18 @@ export async function createSite(directory, origin) {
     if (req.method === 'GET' && pathname === '/api/models') {
       return json(res, 200, await getCatalog(workspace));
     }
-    if (req.method === 'POST' && ['/api/provider-key', '/api/default-model'].includes(pathname)) {
+    if (req.method === 'POST' && pathname === '/api/provider-login') {
+      return logins.start(await body(req) ?? {}, res);
+    }
+    if (req.method === 'POST' && pathname === '/api/provider-answer') {
+      const { id, value } = await body(req) ?? {};
+      logins.answer(id, value);
+      return json(res, 200, { accepted: true });
+    }
+    if (req.method === 'POST' && ['/api/provider-key', '/api/default-model', '/api/provider-logout'].includes(pathname)) {
       const data = await body(req);
       if (pathname === '/api/provider-key') await setProviderKey(data?.provider, data?.key);
+      else if (pathname === '/api/provider-logout') await logoutProvider(data?.provider);
       else await setDefaultModel(workspace, data);
       return json(res, 200, await getCatalog(workspace));
     }
