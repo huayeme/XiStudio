@@ -33,3 +33,38 @@ test('STT: local origin, multipart request, transcript and upstream errors', asy
   assert.equal(denied.status,401);
   assert.ok(!(await denied.text()).includes('test-secret'));
 });
+
+test('STT: stream draft before commit and return corrected final text', {timeout:5000}, async t => {
+  const { dictate } = await import('./browser.js');
+  const NativeSocket = globalThis.WebSocket;
+  t.after(() => { globalThis.WebSocket = NativeSocket; });
+  const frames = [], drafts = [];
+  let input, closed = false;
+  globalThis.WebSocket = class {
+    bufferedAmount = 0;
+    constructor() { queueMicrotask(() => this.onopen()); }
+    send(frame) {
+      const data = JSON.parse(frame);
+      frames.push(data);
+      if (data.audio) this.emit('delta', {delta:'实时'});
+      if (data.type === 'input_audio_buffer.commit') this.emit('completed', {transcript:'实时听写。'});
+    }
+    emit(event, fields) {
+      this.onmessage({data:JSON.stringify({type:`conversation.item.input_audio_transcription.${event}`,item_id:'1',...fields})});
+    }
+    close() { closed = true; }
+  };
+  const audio = new ReadableStream({start(controller) {
+    input = controller;
+    input.enqueue(new Uint8Array(2400));
+  }});
+  const result = await dictate('test-only', audio, AbortSignal.timeout(3000), draft => {
+    drafts.push(draft);
+    input.close();
+  });
+  assert.equal(frames[0].session.audio.input.transcription.model,'gpt-live-transcribe');
+  assert.deepEqual(frames.map(f => f.type), ['session.update','input_audio_buffer.append','input_audio_buffer.commit']);
+  assert.deepEqual(drafts,['实时']);
+  assert.equal(result,'实时听写。');
+  assert.equal(closed,true);
+});

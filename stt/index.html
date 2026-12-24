@@ -4,28 +4,29 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>STT · 语音转文字</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6f5;color:#172724;font:16px/1.6 system-ui,sans-serif}main{margin:9vh auto;width:min(92%,670px)}small{color:#18725c;letter-spacing:.06em}h1{font-size:28px;margin:6px 0 22px}section{background:white;border:1px solid #dfe6e3;border-radius:18px;padding:clamp(16px,4vw,28px)}div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{border:0;cursor:pointer;font:inherit;border-radius:10px;padding:10px 16px;background:#edf2f0;color:inherit}#record{background:#116a56;color:white}#record.active{background:#b43441}button:disabled{opacity:.5;cursor:default}textarea{display:block;resize:vertical;width:100%;min-height:235px;padding:15px;font:inherit;border:1px solid #d7e1dd;border-radius:10px;margin:16px 0}p,output{font-size:14px;color:#586961}output{flex:1}button:focus-visible,textarea:focus{outline:2px solid #19a783}
+*{box-sizing:border-box}body{margin:0;background:#f5f6f5;color:#172724;font:16px/1.6 system-ui,sans-serif}main{margin:9vh auto;width:min(92%,670px)}small{color:#18725c;letter-spacing:.06em}h1{font-size:28px;margin:6px 0 22px}section{background:white;border:1px solid #dfe6e3;border-radius:18px;padding:clamp(16px,4vw,28px)}div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{border:0;cursor:pointer;font:inherit;border-radius:10px;padding:10px 16px;background:#edf2f0;color:inherit}#live,#record{background:#116a56;color:white}#live.active,#record.active{background:#b43441}button:disabled{opacity:.5;cursor:default}textarea{display:block;resize:vertical;width:100%;min-height:235px;padding:15px;font:inherit;border:1px solid #d7e1dd;border-radius:10px;margin:16px 0}p,output{font-size:14px;color:#586961}output{flex:1}button:focus-visible,textarea:focus{outline:2px solid #19a783}
 </style>
 <main>
-<small>STT LAB　/　Vercel AI SDK　/　gpt-transcribe</small>
+<small>STT LAB　/　Vercel AI SDK</small>
 <h1>语音转文字</h1>
 <section>
 <label id="credentials" hidden>OpenAI API Key
 <input id="key" type="password" placeholder="仅本页临时使用，直连 OpenAI" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin:6px 0 18px;padding:12px;border-radius:9px;border:1px solid #d7e1dd;font-size:16px">
 </label>
-<div><button id="record">开始录音</button><button id="choose">选择音频</button></div>
+<div><button id="live" hidden>实时听写</button><button id="record">开始录音</button><button id="choose">选择音频</button></div>
 <input type="file" hidden accept=".webm,.mp4,.mp3,.m4a,.flac,.mpeg,.mpga,.wav,.ogg">
 <textarea aria-label="转写结果" placeholder="转写结果会追加到这里，可直接编辑。"></textarea>
 <div><output>准备就绪</output><button id="copy">复制</button></div>
 </section>
-<p>停止录音或选择文件后，音频将发往 OpenAI 转写，按 API 用量计费。本地不保存录音。单次录音最长 2 分钟，文件上限 25 MB。</p>
+<p><span id="hint" hidden>实时听写使用 gpt-live-transcribe，边说边显示，停止后可编辑。普通录音使用 gpt-transcribe。</span>停止录音或选择文件后，音频将发往 OpenAI 转写，按 API 用量计费。本地不保存录音。单次录音最长 2 分钟，文件上限 25 MB。</p>
 </main>
 <script type="module">
 const key = document.querySelector('#key');
 const direct = typeof stt !== 'undefined';
 key.parentElement.hidden = !direct;
 window.addEventListener('pagehide', () => { key.value = ''; });
-const [record,choose,copy] = document.querySelectorAll('button');
+const [live,record,choose,copy] = document.querySelectorAll('button');
+live.hidden = document.querySelector('#hint').hidden = !direct;
 const file = document.querySelector('input[type=file]'), text = document.querySelector('textarea'), status = document.querySelector('output');
 let recorder, timer;
 function reset(message) {
@@ -34,7 +35,7 @@ function reset(message) {
   recorder = null;
   record.className = '';
   record.textContent = '开始录音';
-  record.disabled = choose.disabled = false;
+  live.disabled = record.disabled = choose.disabled = false;
   status.value = message;
 }
 function ready() {
@@ -50,7 +51,7 @@ async function recognize(blob, ext) {
 }
 async function upload(blob, ext) {
   if (!blob.size || blob.size > 25000000) return reset('音频为空或超过 25 MB');
-  record.disabled = choose.disabled = true;
+  live.disabled = record.disabled = choose.disabled = true;
   status.value = '正在转写…';
   const start = performance.now();
   try {
@@ -75,7 +76,7 @@ record.onclick = async () => {
     return;
   }
   if (!ready()) return;
-  record.disabled = choose.disabled = true;
+  live.disabled = record.disabled = choose.disabled = true;
   status.value = '等待麦克风授权…';
   let stream;
   try {
@@ -105,6 +106,42 @@ record.onclick = async () => {
       if (seconds >= 120) record.click();
     }, 250);
   } catch { stream?.getTracks().forEach(track => track.stop()); reset('无法录音，请检查浏览器和麦克风权限'); }
+};
+let stopLive, session;
+window.addEventListener('pagehide', () => session?.abort());
+live.onclick = async () => {
+  if (stopLive) return stopLive();
+  if (session || !ready()) return;
+  session = new AbortController();
+  const previous = text.value;
+  const display = value => {
+    text.value = previous + (previous && value ? '\n' : '') + value;
+    text.scrollTop = text.scrollHeight;
+  };
+  live.disabled = record.disabled = choose.disabled = key.disabled = text.readOnly = true;
+  status.value = '等待麦克风授权…';
+  let message;
+  try {
+    const final = await stt.listen(key.value.trim(), session, display, stop => {
+      stopLive = stop;
+      live.disabled = !stop;
+      live.classList.toggle('active', !!stop);
+      live.textContent = stop ? '停止听写' : '正在收尾…';
+      status.value = stop ? '正在听写 · 最长 2 分钟' : '正在确认最终文字…';
+    });
+    display(final);
+    message = '听写完成';
+  } catch (e) {
+    message = e.name === 'NotAllowedError' ? '请允许麦克风权限' :
+      e.name === 'AI_NoTranscriptGeneratedError' ? '未收到完整转写' :
+      '听写中断，请检查麦克风、网络或密钥权限';
+  } finally {
+    session = stopLive = null;
+    live.textContent = '实时听写';
+    live.className = '';
+    key.disabled = text.readOnly = false;
+    reset(message);
+  }
 };
 copy.onclick = async () => {
   if (!text.value) return;
