@@ -313,6 +313,7 @@ export default {
     workspace: '工作区',
     change: '更换',
     nameUpdated: '显示名称已保存',
+    invalidData: '数据库中的系统设置无效',
     invalidFile: path => `用户配置或头像文件无效：${path}`,
     saveFailed: '设置未能保存，请重试',
     avatarFailed: '头像未能保存，请重试',

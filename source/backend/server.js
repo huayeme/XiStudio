@@ -154,18 +154,19 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       else json(res, statusCodes[code] || 500, { code });
     });
   });
-  const preferences = await openPreferences(dataDir);
   const database = await openDatabase(dataDir);
-  let access, voice, prompts;
+  let access, voice, prompts, preferences;
   try {
-    access = createAccess(database);
+    preferences = await openPreferences(dataDir, database);
+    try { access = createAccess(database); }
+    catch (error) { throw new Error(i18n.access.storage, { cause: error }); }
     prompts = createPrompts(database, workspace, async id =>
       running.has(id) || (await listChats(workspace)).some(chat => chat.id === id));
     voice = createVoice(database);
     voice.attach(server, (req, socket) => !!req.headers.origin && allowedRequest(req) && access.authorizeVoice(req, socket));
   } catch (error) {
     database.close();
-    throw new Error(i18n.access.storage, { cause: error });
+    throw error;
   }
   server.once('listening', () => access.start(code => server.emit('setupCode', code)));
   server.once('close', () => {

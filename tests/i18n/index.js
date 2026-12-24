@@ -7,6 +7,7 @@ export const fixture = {
   voiceResult: '实时听写。',
   preferences: "save profile and appearance independently across sessions and restarts",
   avatars: "store, replace and remove a private WebP avatar",
+  importPreferences: 'initialize settings from the existing profile only once and keep SQLite authoritative',
   invalidPreferences: "preserve invalid settings and reject linked profile storage",
   logout: 'revoke only the current session and reject its old cookie after restart',
   access: 'protect the site and business routes through setup, login, restart and expiry',

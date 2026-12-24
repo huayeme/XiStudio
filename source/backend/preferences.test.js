@@ -7,12 +7,13 @@ import { browser, launch } from '../../tests/access.js';
 import { isolateAgent, project } from '../../tests/project.js';
 import { fixture } from '../../tests/i18n/index.js';
 import { i18n } from '../interface/i18n/index.js';
-import { openPreferences } from './preferences.js';
+import { openDatabase } from './database.js';
 
 before(isolateAgent);
 
-async function setup(t) {
+async function setup(t, existing) {
   const { root } = await project(t);
+  if (existing) await writeFile(join(root, 'settings.json'), JSON.stringify(existing));
   const config = { defaultWorkspace: root, dataDir: root };
   const { base, code, close } = await launch(t, config);
   const client = browser(base);
@@ -44,7 +45,7 @@ test(fixture.preferences, async t => {
   const path = join(root, 'settings.json');
   const initial = { profile: { displayName: i18n.chat.user },
     appearance: { theme: 'system', greeting: true, thinking: true, tools: 'collapsed' } };
-  assert.deepEqual(JSON.parse(await readFile(path)), initial);
+  await assert.rejects(readFile(path), { code: 'ENOENT' });
   assert.deepEqual(await (await request('/api/settings')).json(), { ...initial, avatar: null });
   const expected = { profile: { displayName: fixture.greeting },
     appearance: { theme: 'dark', greeting: false, thinking: false, tools: 'expanded' } };
@@ -56,8 +57,9 @@ test(fixture.preferences, async t => {
     {appearance: {theme: 'blue'}}, {appearance: {thinking: 1}}, {appearance: {tools: false}}, {appearance: {greeting: null}}]) {
     assert.equal((await request('/api/settings', patch)).status, 400);
   }
-  assert.deepEqual(JSON.parse(await readFile(path)), expected);
+  assert.deepEqual(await (await request('/api/settings')).json(), { ...expected, avatar: null });
   const next = await restart();
+  await assert.rejects(readFile(path), { code: 'ENOENT' });
   assert.deepEqual(await (await next('/api/settings')).json(), { ...expected, avatar: null });
 });
 
@@ -65,7 +67,7 @@ test(fixture.avatars, async t => {
   const { root, request, restart } = await setup(t);
   const dir = join(root, 'profile');
   const path = join(dir, 'avatar.webp');
-  const initial = await readFile(join(root, 'settings.json'));
+  const initial = await (await request('/api/settings')).json();
   let version = null;
   for (const avatar of ['UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoEAAQAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAAA=',
     'UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoEAAQAAUAmJaACdLoB+AADsAD+82mX/mwIGaH0wf+mkeNI8aR8poAA']) {
@@ -85,7 +87,25 @@ test(fixture.avatars, async t => {
   assert.deepEqual(await readdir(dir), []);
   assert.equal((await next('/api/avatar')).status, 404);
   assert.equal((await (await next('/api/settings')).json()).avatar, null);
-  assert.deepEqual(await readFile(join(root, 'settings.json')), initial);
+  assert.deepEqual(await (await next('/api/settings')).json(), initial);
+});
+
+test(fixture.importPreferences, async t => {
+  const settings = { profile: { displayName: fixture.greeting },
+    appearance: { theme: 'light', greeting: false, thinking: true, tools: 'expanded' } };
+  const { root, request, restart } = await setup(t, settings);
+  const path = join(root, 'settings.json');
+  await assert.rejects(readFile(path), { code: 'ENOENT' });
+  assert.deepEqual(await (await request('/api/settings')).json(), { ...settings, avatar: null });
+  const database = await openDatabase(root);
+  try {
+    const row = database.prepare('SELECT * FROM system_settings').get();
+    assert.deepEqual({ ...row }, { id: 1, display_name: fixture.greeting, theme: 'light', greeting: 0, thinking: 1, tools: 'expanded' });
+  } finally { database.close(); }
+  await writeFile(path, '{}');
+  const next = await restart();
+  assert.deepEqual(await (await next('/api/settings')).json(), { ...settings, avatar: null });
+  assert.equal(await readFile(path, 'utf8'), '{}');
 });
 
 test(fixture.invalidPreferences, async t => {
@@ -93,11 +113,11 @@ test(fixture.invalidPreferences, async t => {
   const path = join(root, 'settings.json');
   for (const content of ['{', '{}', 'null']) {
     await writeFile(path, content);
-    await assert.rejects(openPreferences(root), { message: i18n.settings.invalidFile(path) });
+    await assert.rejects(launch(t, { defaultWorkspace: root, dataDir: root }), { message: i18n.settings.invalidFile(path) });
     assert.equal(await readFile(path, 'utf8'), content);
   }
   const dir = join(root, 'profile');
   await rm(dir, { recursive: true });
   await symlink(root, dir, 'junction');
-  await assert.rejects(openPreferences(root), { message: i18n.settings.invalidFile(dir) });
+  await assert.rejects(launch(t, { defaultWorkspace: root, dataDir: root }), { message: i18n.settings.invalidFile(dir) });
 });

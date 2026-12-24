@@ -78,23 +78,65 @@ function webp(bytes) {
   return image;
 }
 
-export async function openPreferences(dataDir) {
-  const settingsPath = join(dataDir, 'settings.json');
+async function openSettings(database, dataDir) {
+  database.exec(`CREATE TABLE IF NOT EXISTS system_settings (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    display_name TEXT NOT NULL CHECK(length(display_name) BETWEEN 1 AND 128),
+    theme TEXT NOT NULL CHECK(theme IN ('system', 'light', 'dark')),
+    greeting INTEGER NOT NULL CHECK(greeting IN (0, 1)),
+    thinking INTEGER NOT NULL CHECK(thinking IN (0, 1)),
+    tools TEXT NOT NULL CHECK(tools IN ('collapsed', 'expanded'))
+  ) STRICT`);
+  const select = database.prepare('SELECT display_name, theme, greeting, thinking, tools FROM system_settings WHERE id = 1');
+  const update = database.prepare(`UPDATE system_settings
+    SET display_name = ?, theme = ?, greeting = ?, thinking = ?, tools = ? WHERE id = 1`);
+  function values({ profile, appearance }) {
+    return [profile.displayName, appearance.theme, Number(appearance.greeting), Number(appearance.thinking), appearance.tools];
+  }
+  function read() {
+    const row = select.get();
+    if (!row) throw new Error(i18n.settings.invalidData);
+    return {
+      profile: { displayName: row.display_name },
+      appearance: { theme: row.theme, greeting: !!row.greeting, thinking: !!row.thinking, tools: row.tools },
+    };
+  }
+  if (!select.get()) {
+    const path = join(dataDir, 'settings.json');
+    const bytes = await readLocal(path, settingsLimit);
+    let initial = defaults;
+    if (bytes) {
+      try {
+        initial = merge(defaults, JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)), false);
+      } catch { initial = null; }
+      if (!initial) throw new Error(i18n.settings.invalidFile(path));
+    }
+    database.prepare(`INSERT INTO system_settings(id, display_name, theme, greeting, thinking, tools)
+      VALUES (1, ?, ?, ?, ?, ?)`).run(...values(initial));
+    if (bytes) {
+      const stored = values(read());
+      if (values(initial).some((value, index) => stored[index] !== value)) throw new Error(i18n.settings.invalidData);
+      await rm(path);
+    }
+  } else if (!merge(defaults, read(), false)) throw new Error(i18n.settings.invalidData);
+  return {
+    read,
+    patch(data) {
+      const next = merge(read(), data);
+      if (next) update.run(...values(next));
+      return next;
+    },
+  };
+}
+
+export async function openPreferences(dataDir, database) {
   const directory = join(dataDir, 'profile');
   const avatarPath = join(directory, 'avatar.webp');
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if (!(await lstat(directory)).isDirectory()) throw new Error(i18n.settings.invalidFile(directory));
-  const encode = value => JSON.stringify(value, null, 2) + '\n';
-  const bytes = await readLocal(settingsPath, settingsLimit);
-  let settings = defaults;
-  if (bytes) {
-    try {
-      settings = merge(defaults, JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)), false);
-    } catch { settings = null; }
-    if (!settings) throw new Error(i18n.settings.invalidFile(settingsPath));
-  } else await writeFile(settingsPath, encode(defaults), { flag: 'wx', mode: 0o600 });
   let avatar = await readLocal(avatarPath, avatarLimit);
   if (avatar && !webp(avatar)) throw new Error(i18n.settings.invalidFile(avatarPath));
+  const settings = await openSettings(database, dataDir);
   const revision = image => image && createHash('sha256').update(image).digest('hex');
   let version = revision(avatar);
   let pending = Promise.resolve();
@@ -106,21 +148,15 @@ export async function openPreferences(dataDir) {
   return async (req, res, path) => {
     const invalid = () => json(res, 400, { code: 'INVALID_INPUT' });
     if (req.method === 'GET') {
-      if (path === '/api/settings') return json(res, 200, { ...settings, avatar: version });
+      if (path === '/api/settings') return json(res, 200, { ...settings.read(), avatar: version });
       if (!avatar) return json(res, 404, { code: 'NOT_FOUND' });
       res.writeHead(200, { 'Content-Type': 'image/webp' });
       return res.end(avatar);
     }
     if (req.method !== 'POST') return json(res, 405, { code: 'INVALID_INPUT' });
     if (path === '/api/settings') {
-      const patch = await body(req, settingsLimit);
-      return enqueue(async () => {
-        const next = merge(settings, patch);
-        if (!next) return invalid();
-        await replace(settingsPath, encode(next));
-        settings = next;
-        json(res, 200, settings);
-      });
+      const next = settings.patch(await body(req, settingsLimit));
+      return next ? json(res, 200, next) : invalid();
     }
     const payload = await body(req);
     if (!fields(payload, { avatar: null }, false)) return invalid();
