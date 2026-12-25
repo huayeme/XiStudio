@@ -1,7 +1,7 @@
 import { i18n } from '../../interface/i18n/index.js';
 import { createIconButton, el, iconEl, showToast } from '../../interface/components/index.js';
-import { openVoiceSocket } from '../session.js';
-
+import { openVoiceSocket, requestJson } from '../session.js';
+import { cache } from '../cache.js';
 import { openCall } from './call.js';
 
 const text = i18n.voice;
@@ -106,8 +106,8 @@ function capture({ onStatus, onText, onEnd }) {
   return { cancel, stop };
 }
 
-export function createVoiceInput(configure) {
-  let active, view;
+export function createVoiceInput(configure, agentFor) {
+  let active, view, opening;
   function sync() {
     const { mic, cancel, status, left, input, syncSend } = view;
     view.call.hidden = left.hidden = !!active;
@@ -162,7 +162,16 @@ export function createVoiceInput(configure) {
     const cancel = createIconButton('close', { label: i18n.chat.cancel, onClick: () => active?.cancel() });
     const status = el('span', 't-caption xs-voice-status');
     left.after(status);
-    const call = createIconButton('phone', { label: i18n.call.title, onClick: () => openCall({ configure, session: item }) });
+    const call = createIconButton('phone', { label: i18n.call.title, async onClick() {
+      if (opening) return;
+      opening = true;
+      try {
+        const state = await cache.read(['voice'], () => requestJson('voice', undefined, AbortSignal.timeout(15000)), { force: true });
+        if (view.item !== item || active || !view.call.isConnected) return;
+        openCall({ configure, session: item, state, agent: agentFor(item) });
+      } catch { showToast(text.loadFailed, 'error'); }
+      finally { opening = false; }
+    } });
     right.append(cancel, mic, call);
     if (active) input.value = view.input.value;
     view = { item, input, left, mic, call, cancel, status, syncSend };

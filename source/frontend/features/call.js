@@ -1,3 +1,4 @@
+import { agentCall } from './agent-call.js';
 import { createButton, el } from '../../interface/components/index.js';
 import { i18n } from '../../interface/i18n/index.js';
 import { requestJson } from '../session.js';
@@ -30,9 +31,11 @@ function subtitles(container) {
   };
 }
 
-export function openCall({ configure, session, sample }) {
+export function openCall({ configure, session, sample, state, agent }) {
+  const isAgent = (sample ?? state?.speech)?.mode === 'agent';
+  const title = isAgent ? i18n.agentCall.agent : text.title;
   const dialog = el('dialog', 'xs-call');
-  dialog.ariaLabel = sample ? text.sample : text.title;
+  dialog.ariaLabel = sample ? text.sample : title;
   const status = el('span', 't-caption'), clock = el('span', 't-caption');
   status.setAttribute('role', 'status');
   const header = el('div'), actions = el('div'), history = el('section', 't-body');
@@ -40,21 +43,26 @@ export function openCall({ configure, session, sample }) {
   const controller = new AbortController();
   const { signal } = controller;
   const update = subtitles(history);
-  let pc, track, timeout, disconnected, ticker;
+  let pc, track, timeout, disconnected, ticker, onMute;
   const start = createButton(text.start, { variant: 'primary', onClick: connect });
   const setup = createButton(text.configure, { onClick() { close(); configure(); } });
   const mute = createButton(text.mute, { onClick() {
     track.enabled = !track.enabled;
+    onMute?.();
     mute.querySelector('span').textContent = track.enabled ? text.mute : text.unmute;
     mute.setAttribute('aria-pressed', String(!track.enabled));
   } });
+  const interrupt = createButton(i18n.agentCall.interrupt);
+  interrupt.hidden = true;
   const play = createButton(text.play, { onClick: playAudio });
   const stop = createButton(sample ? text.stopSample : text.hangup, { variant: 'danger', onClick: sample ? close : () => end(text.ended) });
   const dismiss = createButton(text.close, { onClick: close });
   setup.hidden = mute.hidden = stop.hidden = play.hidden = true;
   header.append(el('strong', '', dialog.ariaLabel), status, clock);
-  actions.append(play, mute, stop, dismiss, start, setup);
-  dialog.append(header, el('p', 't-caption', sample ? `${sample.model} · ${sample.voice}` : text.note), history, speaker, actions);
+  actions.append(play, mute, interrupt, stop, dismiss, start, setup);
+  const note = sample ? `${sample.model} · ${sample.voice}` : isAgent ?
+    i18n.agentCall.note(voice.names[state.provider], voice.names[state.speech.provider]) : text.note;
+  dialog.append(header, el('p', 't-caption', note), history, speaker, actions);
   document.body.append(dialog);
   dialog.oncancel = event => { event.preventDefault(); close(); };
   window.addEventListener('pagehide', close, { signal });
@@ -109,11 +117,27 @@ export function openCall({ configure, session, sample }) {
     update(item);
   }
   async function connect() {
-    if ((!sample && !navigator.mediaDevices?.getUserMedia) || !window.RTCPeerConnection) return end(voice.unsupported);
+    if ((!sample && !navigator.mediaDevices?.getUserMedia) ||
+        (isAgent ? !window.AudioContext || (!sample && !window.AudioWorkletNode) : !window.RTCPeerConnection)) return end(voice.unsupported);
     start.hidden = dismiss.hidden = true;
     stop.hidden = false;
     status.textContent = text.connecting;
     timeout = setTimeout(() => end(text.timeout), 30000);
+    if (isAgent) {
+      if (!sample) {
+        if (!state.configured || !state.speech.configured) {
+          setup.hidden = false;
+          return end(!state.configured ? voice.missing : i18n.agentCall.key(voice.names[state.speech.provider]));
+        }
+        const problem = agent.check();
+        if (problem) return end(problem);
+      }
+      try {
+        await agentCall({ state, sample, agent, signal, status, update, interrupt, end, close,
+          ready(input, changed) { track = input; onMute = changed; connected(); } });
+      } catch { if (!signal.aborted) end(sample ? i18n.agentCall.failed : voice.microphone); }
+      return;
+    }
     try {
       pc = new RTCPeerConnection();
       if (sample) pc.addTransceiver('audio', { direction: 'recvonly' });

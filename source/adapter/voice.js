@@ -1,4 +1,4 @@
-import { streamTranscription, transcribe } from 'ai';
+import { generateSpeech, streamTranscription, transcribe } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createGoogle } from '@ai-sdk/google';
 import { createDeepgram } from '@ai-sdk/deepgram';
@@ -95,4 +95,16 @@ export async function callToken(apiKey, { model, voice, instructions, sample }, 
     },
   });
   return token;
+}
+
+export const speechModels = {
+  openai: ['gpt-4o-mini-tts'],
+  elevenlabs: ['eleven_flash_v2_5', 'eleven_multilingual_v2', 'eleven_v3'],
+};
+export const speechVoices = [...callVoices, 'fable', 'nova', 'onyx'];
+
+export async function synthesize({ provider, model, voice }, apiKey, text, abortSignal) {
+  const sdk = factories[provider]({ apiKey });
+  const { audio } = await generateSpeech({ model: sdk.speech(model), text, voice, abortSignal, maxRetries: 0 });
+  return audio.uint8Array;
 }

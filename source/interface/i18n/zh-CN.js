@@ -333,6 +333,15 @@ export default {
     expanded: '展开',
     collapsed: '折叠',
   },
+  agentCall: {
+    mode: '通话方式', native: '原生通话', agent: '智能体通话', provider: '语音合成服务', model: '合成模型', voiceId: '音色 ID',
+    key: name => `请先配置 ${name} 语音服务密钥。`,
+    settings: '使用上方的语音识别服务和当前聊天模型。试听只调用语音合成服务，按用量计费。',
+    note: (stt, tts) => `由 ${stt} 识别，停顿后自动发送到当前聊天。智能体可调用工具，问答会保存。回复交由 ${tts} 合成语音，各服务按用量计费。`,
+    sample: '你好，很高兴听到你的声音。今天过得怎么样？', interrupt: '打断', muted: '已静音',
+    busy: '请等当前对话加载或回复完成后再通话', changed: '语音设置已变更，请重新开始通话',
+    failed: '语音合成失败，请检查密钥、模型和音色', chatFailed: '智能体回复失败，请检查当前聊天模型',
+  },
   call: {
     title: '语音通话', start: '开始通话', hangup: '挂断', close: '关闭', play: '播放声音',
     model: '通话模型', voice: '通话音色', sample: '试听音色', stopSample: '停止试听',

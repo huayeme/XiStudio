@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { i18n } from '../interface/i18n/index.js';
 import { body, json } from './http.js';
 
-const routes = new Set('me setup login logout settings avatar voice voice-call prompt models chats chat upload preview send stop provider-login provider-answer provider-key provider-logout default-model'.split(' '));
+const routes = new Set('me setup login logout settings avatar voice voice-call speech prompt models chats chat upload preview send stop provider-login provider-answer provider-key provider-logout default-model'.split(' '));
 const outcomes = new Set('ok slow timeout abort network http parse render stream empty startup'.split(' '));
 const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const duration = value => Number.isFinite(value) && value >= 0 && value <= 86400000 ? Math.round(value) : undefined;

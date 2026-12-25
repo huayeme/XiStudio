@@ -194,7 +194,7 @@ export function mountApp(app, layout, compact, preferences) {
     catch (error) { showToast(chats.errorText(error), 'error'); }
   }
 
-  async function sendMessage(item, text, files) {
+  async function sendMessage(item, text, files, spoken) {
     if (item.sending || item.loading || (!text && !files.length)) return;
     closePromptEditor?.();
     const { choice, hint } = composerModel(item.selection ?? item.model);
@@ -202,21 +202,21 @@ export function mountApp(app, layout, compact, preferences) {
     clearTimeout(item.poll);
     item.poll = null;
     if (item.id) cache.invalidate(...scope(item));
-    const quote = item.quoteDraft;
+    const quote = spoken ? null : item.quoteDraft;
     const question = quote ? `> ${quote}\n\n${text}` : text;
     const turn = { question, attachments: files, answer: '', parts: [], pending: true };
-    attachmentDrafts.get(item).clear();
+    if (!spoken) attachmentDrafts.get(item).clear();
     item.turns ??= [];
     item.turns.push(turn);
     item.title ||= (text || files[0].name).slice(0, 64);
     Object.assign(item, { mode: 'chat', generation: 'running', time: i18n.chat.justNow, sending: true,
-      accepted: false, stopRequested: false, messageDraft: '', quoteDraft: '' });
+      accepted: false, stopRequested: false, ...(spoken ? {} : { messageDraft: '', quoteDraft: '' }) });
     const index = sessions.indexOf(item);
     if (index >= 0) sessions.splice(index, 1);
     sessions.unshift(item);
     renderSessions();
     renderAppFrame(false, true);
-    if (!mobile) chatFoot.querySelector('textarea')?.focus({ preventScroll: true });
+    if (!spoken && !mobile) chatFoot.querySelector('textarea')?.focus({ preventScroll: true });
     try {
       item.upload = new AbortController();
       const tokens = await chats.upload(files, item.id, item.upload.signal);
@@ -230,6 +230,7 @@ export function mountApp(app, layout, compact, preferences) {
         if (item.stopRequested) stopReply(item);
       }, event => {
         const part = chats.applyEvent(turn, event);
+        if (spoken && event.type === 'delta') spoken(event.text);
         if (item !== activeSession || !part) return;
         const atBottom = chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight < 48;
         updateAnswer(turn, part, appearance);
@@ -244,11 +245,12 @@ export function mountApp(app, layout, compact, preferences) {
       item.generation = result.status;
       item.unread = item !== activeSession;
       if (result.status === 'truncated') showToast(i18n.chat.lengthLimit);
+      if (spoken) return result.status;
     } catch (error) {
       item.generation = 'error';
       item.turns.pop();
-      if (!item.quoteDraft) item.quoteDraft = quote;
-      item.messageDraft = [item.quoteDraft === quote ? text : question, item.messageDraft].filter(Boolean).join('\n');
+      if (!spoken && !item.quoteDraft) item.quoteDraft = quote;
+      if (!spoken) item.messageDraft = [item.quoteDraft === quote ? text : question, item.messageDraft].filter(Boolean).join('\n');
       const draft = attachmentDrafts.get(item);
       if (files.length) {
         const pending = draft.files;
@@ -703,7 +705,15 @@ export function mountApp(app, layout, compact, preferences) {
     for (const panel of chatBody.querySelectorAll('details:not([data-thinking])')) panel.open = appearance.tools === 'expanded';
   }
 
-  const mountVoice = createVoiceInput(() => openSettingsCategory('voice'));
+  const mountVoice = createVoiceInput(() => openSettingsCategory('voice'), item => ({
+    check() {
+      if (item !== activeSession || item.loading || item.paging || item.sending || item.archived || item.generation === 'running') return i18n.agentCall.busy;
+      const { choice, hint } = composerModel(item.selection ?? item.model);
+      if (!choice) return hint || i18n.agentCall.chatFailed;
+    },
+    send: (text, delta) => sendMessage(item, text, [], delta),
+    stop() { if (item.sending) return stopReply(item); },
+  }));
   const attachmentDrafts = new WeakMap();
 
   function composerSkeleton() {

@@ -75,6 +75,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
         return voice.call(res, prompts.forCall(id), chat?.history() ?? []);
       } finally { if (chat) releaseLater(chat); }
     }
+    if (req.method === 'POST' && pathname === '/api/speech') return voice.speak(req, res);
     if (pathname === '/api/voice') return voice.settings(req, res);
     if (pathname === '/api/settings' || pathname === '/api/avatar') {
       return preferences(req, res, pathname, searchParams, voice.view);

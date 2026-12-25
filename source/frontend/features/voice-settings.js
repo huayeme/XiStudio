@@ -16,7 +16,14 @@ export function renderVoiceSettings(content) {
   const listen = createButton(labels.sample, { disabled: true, size: 'sm' });
   const calls = createFormSection(labels.title, { actions: listen });
   content.append(service, modes, calls);
-  let dirty = false, editingKey = false;
+  let editingKey = false, editor;
+  function lockOthers(target) {
+    editor = target;
+    for (const section of [service, modes, calls]) {
+      section.inert = !!editor && !section.contains(editor);
+      for (const row of section.children) row.inert = !!editor && !row.contains(editor);
+    }
+  }
 
   async function refresh(data) {
     const saving = !!data || cache.saving(scope);
@@ -24,17 +31,14 @@ export function renderVoiceSettings(content) {
     try {
       const state = await cache.read(scope, () => requestJson('voice', data, AbortSignal.timeout(15000)), { write: !!data });
       if (!content.contains(service) || state !== cache.peek(scope)) return;
-      if (saving || !editingKey) render(state);
+      if (saving || (!editingKey && !editor)) render(state);
     } catch {
       if (!content.contains(service) || (!saving && cache.peek(scope))) return;
       showToast(saving ? i18n.settings.saveFailed : text.loadFailed, 'error');
       if (!saving) service.append(createButton(text.retry, { onClick() { this.remove(); refresh(); } }));
       else if (!data || !('key' in data)) render(cache.peek(scope));
     } finally {
-      if (!cache.pending(scope)) {
-        service.inert = false;
-        modes.inert = calls.inert = dirty;
-      }
+      if (!cache.pending(scope)) lockOthers(editor);
     }
   }
 
@@ -44,43 +48,41 @@ export function renderVoiceSettings(content) {
     const select = createSelect({ label: i18n.settings.provider, value: provider,
       options: Object.keys(providers).map(value => ({ value, label: text.names[value] })),
       onChange: value => save({ provider: value }) });
-    const key = el('div', 'xs-voice-key');
-    function editing(value) {
-      dirty = value;
-      select.root.disabled = value;
-      modes.inert = calls.inert = value;
-    }
-    function showKey() {
-      editingKey = false;
-      editing(false);
-      key.replaceChildren(el('span', 't-caption', text.configured), createButton(i18n.settings.change, { onClick: editKey }));
-    }
-    function editKey() {
-      editingKey = configured;
-      const { root, input } = createPasswordInput({ placeholder: i18n.providers.apiKey });
-      input.ariaLabel = i18n.providers.apiKey;
-      input.autocomplete = 'off';
-      input.maxLength = 4096;
-      const submit = createButton(text.save, { size: 'sm', disabled: true, onClick: () => save({ key: input.value.trim() }) });
-      input.oninput = () => {
-        editingKey = configured || !!input.value;
-        submit.disabled = !input.value.trim();
-        editing(!submit.disabled);
-      };
-      input.onkeydown = event => { if (event.key === 'Enter') submit.click(); };
-      key.replaceChildren(root, submit);
-      if (configured) {
-        key.append(createIconButton('trash', { size: 'sm', label: i18n.chat.delete, onClick: () => openConfirmDialog({
-          title: i18n.providers.disconnectTitle(text.names[provider]), description: i18n.providers.disconnectText,
-          onConfirm: () => save({ key: null }),
-        }) }), createIconButton('close', { size: 'sm', label: i18n.chat.cancel, onClick: showKey }));
-        input.focus();
+    function keyField(owner, configured) {
+      const key = el('div', 'xs-voice-key');
+      const saveKey = value => refresh({ provider: owner, key: value, credentialOnly: true });
+      function showKey() {
+        editingKey = false;
+        lockOthers(null);
+        key.replaceChildren(el('span', 't-caption', text.configured), createButton(i18n.settings.change, { onClick: editKey }));
       }
+      function editKey() {
+        editingKey = configured;
+        const { root, input } = createPasswordInput({ placeholder: i18n.providers.apiKey });
+        input.ariaLabel = i18n.providers.apiKey;
+        input.autocomplete = 'off';
+        input.maxLength = 4096;
+        const submit = createButton(text.save, { size: 'sm', disabled: true, onClick: () => saveKey(input.value.trim()) });
+        input.oninput = () => {
+          editingKey = configured || !!input.value;
+          submit.disabled = !input.value.trim();
+          lockOthers(submit.disabled ? null : key);
+        };
+        input.onkeydown = event => { if (event.key === 'Enter') submit.click(); };
+        key.replaceChildren(root, submit);
+        if (configured) {
+          key.append(createIconButton('trash', { size: 'sm', label: i18n.chat.delete, onClick: () => openConfirmDialog({
+            title: i18n.providers.disconnectTitle(text.names[owner]), description: i18n.providers.disconnectText,
+            onConfirm: () => saveKey(null),
+          }) }), createIconButton('close', { size: 'sm', label: i18n.chat.cancel, onClick: showKey }));
+          input.focus();
+        }
+      }
+      if (configured) showKey(); else editKey();
+      return createSettingRow(i18n.providers.apiKey, key);
     }
-    editing(false);
-    service.replaceChildren(service.firstChild, createSettingRow(i18n.settings.provider, select.root),
-      createSettingRow(i18n.providers.apiKey, key));
-    if (configured) showKey(); else editKey();
+    lockOthers(null);
+    service.replaceChildren(service.firstChild, createSettingRow(i18n.settings.provider, select.root), keyField(provider, configured));
     modes.replaceChildren(modes.firstChild);
     for (const [mode, models] of Object.entries(providers[provider])) {
       const card = el('div', 'xs-voice-mode');
@@ -96,19 +98,45 @@ export function renderVoiceSettings(content) {
       }).root);
       modes.append(card);
     }
-    const { call } = state;
-    function callSetting(field, choices) {
-      const control = createSelect({ label: labels[field], value: call[field],
-        options: choices.map(value => ({ value, label: value })),
-        onChange: value => { if (value !== call[field]) refresh({ call: { [field]: value } }); } });
-      return createSettingRow(labels[field], control.root, { fullWidth: field === 'model' });
+    const { call, speech } = state;
+    const agent = speech.mode === 'agent';
+    const strings = i18n.agentCall;
+    function setting(group, field, label, choices, names = {}, fullWidth = false) {
+      const control = createSelect({ label, value: state[group][field],
+        options: choices.map(value => ({ value, label: names[value] ?? value })),
+        onChange: value => { if (value !== state[group][field]) refresh({ [group]: { [field]: value } }); } });
+      return createSettingRow(label, control.root, { fullWidth });
     }
-    listen.disabled = !call.configured;
-    listen.onclick = () => openCall({ sample: call });
-    calls.replaceChildren(calls.firstChild, callSetting('model', call.models), callSetting('voice', call.voices),
-      el('p', 'ui-section-sub t-caption', call.configured ? labels.sampleInfo : labels.missing));
+    calls.replaceChildren(calls.firstChild, setting('speech', 'mode', strings.mode, ['native', 'agent'], strings));
+    listen.disabled = !(agent ? speech : call).configured;
+    listen.onclick = () => openCall({ sample: agent ? speech : call });
+    if (!agent) {
+      calls.append(setting('call', 'model', labels.model, call.models, {}, true), setting('call', 'voice', labels.voice, call.voices),
+        el('p', 'ui-section-sub t-caption', call.configured ? labels.sampleInfo : labels.missing));
+      return;
+    }
+    calls.append(setting('speech', 'provider', strings.provider, Object.keys(speech.models), text.names));
+    if (speech.provider !== provider) calls.append(keyField(speech.provider, speech.configured));
+    calls.append(setting('speech', 'model', strings.model, speech.models[speech.provider], {}, true));
+    if (speech.provider === 'openai') calls.append(setting('speech', 'voice', labels.voice, speech.voices));
+    else {
+      const input = el('input', 'ui-input');
+      input.value = speech.voice;
+      input.maxLength = 128;
+      input.ariaLabel = strings.voiceId;
+      const submit = createButton(text.save, { size: 'sm', disabled: true, onClick: () => refresh({ speech: { voice: input.value.trim() } }) });
+      input.oninput = () => {
+        lockOthers(input.value.trim() !== speech.voice ? input : null);
+        submit.disabled = !editor || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.value.trim());
+      };
+      input.onkeydown = event => { if (event.key === 'Enter') submit.click(); };
+      const group = el('div', 'xs-voice-key');
+      group.append(input, submit);
+      calls.append(createSettingRow(strings.voiceId, group, { fullWidth: true }));
+    }
+    calls.append(el('p', 'ui-section-sub t-caption', speech.configured ? strings.settings : strings.key(text.names[speech.provider])));
   }
   if (cache.peek(scope)) render(cache.peek(scope));
   if (!cache.fresh(scope)) refresh();
-  return () => dirty;
+  return () => !!editor;
 }

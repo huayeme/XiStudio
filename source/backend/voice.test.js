@@ -140,3 +140,59 @@ test('OpenAI WebRTC', async () => {
   });
   assert.equal(token, 'ephemeral');
 });
+
+test('independent speech settings and synthesis', { timeout: 25000 }, async t => {
+  const { root } = await project(t);
+  const config = { defaultWorkspace: root, dataDir: root };
+  const { base, code, close } = await launch(t, config);
+  const client = browser(base);
+  const request = client.request;
+  assert.equal((await request('/api/speech', {})).status, 401);
+  await client.state();
+  await request('/api/setup', { code, password: randomBytes(24).toString('hex') });
+  await client.state();
+  const patch = speech => request('/api/voice', { speech });
+  const read = async () => (await request('/api/voice')).json();
+  assert.equal((await read()).speech.mode, 'native');
+  for (const value of [{ mode: 'bad' }, { provider: '__proto__' }, { voice: 'other' }, { model: 'bad' }, { mode: 'agent', voice: 'nova' }]) {
+    assert.equal((await patch(value)).status, 400);
+  }
+  await patch({ mode: 'agent' });
+  await patch({ voice: 'onyx' });
+  const speak = ({ provider, model, voice }) => request('/api/speech', { text: 'test', provider, model, voice });
+  const openai = (await read()).speech;
+  assert.equal((await speak(openai)).status, 400);
+  await request('/api/voice', { provider: 'openai', key: 'test-openai' });
+  const credential = await request('/api/voice', { provider: 'elevenlabs', key: 'test-elevenlabs', credentialOnly: true });
+  assert.equal((await credential.json()).provider, 'openai');
+  await request('/api/voice', { provider: 'groq' });
+  const calls = [];
+  const upstream = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, payload: JSON.parse(options.body), headers: new Headers(options.headers) });
+    return new Response(Uint8Array.of(1, 2, 3), { headers: { 'Content-Type': 'audio/mpeg' } });
+  });
+  const result = await speak(openai);
+  assert.equal(result.headers.get('content-type'), 'audio/mpeg');
+  assert.deepEqual([...await result.bytes()], [1, 2, 3]);
+  assert.equal(calls[0].headers.get('authorization'), 'Bearer test-openai');
+  assert.equal(calls[0].payload.voice, 'onyx');
+  const eleven = await (await patch({ provider: 'elevenlabs' })).json();
+  assert.equal(eleven.provider, 'groq');
+  assert.equal((await speak(openai)).status, 409);
+  assert.equal((await patch({ voice: '../bad' })).status, 400);
+  await patch({ model: 'eleven_multilingual_v2' });
+  await patch({ voice: 'customID' });
+  const saved = await read();
+  assert.equal((await speak(saved.speech)).status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].headers.get('xi-api-key'), 'test-elevenlabs');
+  assert.match(calls[1].url, /text-to-speech\/customID\?/);
+  assert.equal(calls[1].payload.model_id, 'eleven_multilingual_v2');
+  upstream.mock.restore();
+  await close();
+  const restarted = await launch(t, config);
+  const restored = browser(restarted.base, client.cookie);
+  await restored.state();
+  assert.deepEqual(await (await restored.request('/api/voice')).json(), saved);
+  assert.equal((await (await restored.request('/api/voice', { speech: { provider: 'openai' } })).json()).speech.voice, 'onyx');
+});

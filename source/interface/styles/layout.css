@@ -493,7 +493,7 @@ html[data-verifying] body > :not(.xs-session-shield) { visibility: hidden; }
   width: var(--w-setting-control);
   max-width: 100%;
 }
-.xs-voice-key .ui-input-wrap { flex: 1; min-width: 0; }
+.xs-voice-key > .ui-input, .xs-voice-key .ui-input-wrap { flex: 1; min-width: 0; }
 .xs-voice-key .ui-btn:not(.sm) { width: 48%; }
 .xs-voice-mode {
   position: relative;

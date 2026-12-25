@@ -1,6 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { i18n } from '../interface/i18n/index.js';
 import { callModels, callVoices, callToken, providers, recognize } from '../adapter/voice.js';
+import { createSpeech } from './speech.js';
 import { body, json } from './http.js';
 
 const maxSeconds = 120;
@@ -19,15 +20,19 @@ export function createVoice(db) {
   const get = db.prepare('SELECT * FROM voice_provider WHERE provider=?');
   const selected = db.prepare('SELECT provider FROM voice_provider WHERE selected=1');
   const clear = db.prepare('UPDATE voice_provider SET selected=0 WHERE selected=1');
+  const credential = db.prepare(`INSERT INTO voice_provider(provider,mode,file,live,api_key,selected)
+    VALUES(?,?,?,?,?,0) ON CONFLICT(provider) DO UPDATE SET api_key=excluded.api_key`);
   const put = db.prepare('INSERT OR REPLACE INTO voice_provider(provider,mode,file,live,api_key,selected) VALUES(?,?,?,?,?,1)');
   function current(provider = selected.get()?.provider ?? 'openai') {
     const models = providers[provider];
     return get.get(provider) ?? { provider, mode: 'file', file: Object.keys(models.file)[0],
       live: models.live ? Object.keys(models.live)[0] : null, api_key: null };
   }
+  const speech = createSpeech(db, provider => current(provider).api_key);
   function view() {
     const { provider, mode, file, live, api_key } = current();
     return { provider, mode, file, live, configured: !!api_key, providers,
+      speech: speech.view(),
       call: { ...readCall.get(), models: callModels, voices: callVoices, configured: !!current('openai').api_key } };
   }
   async function settings(req, res) {
@@ -35,6 +40,10 @@ export function createVoice(db) {
     const invalid = () => json(res, 400, { code: 'INVALID_INPUT' });
     if (req.method !== 'POST') return invalid();
     const data = await body(req, 8192);
+    if (data?.speech) {
+      if (Object.keys(data).length !== 1 || !speech.update(data.speech)) return invalid();
+      return json(res, 200, view());
+    }
     if (data?.call) {
       const { model, voice } = data.call;
       if (Object.keys(data).length !== 1 || (!model && !voice) ||
@@ -45,7 +54,7 @@ export function createVoice(db) {
       return json(res, 200, view());
     }
     if (!data || typeof data.provider !== 'string' || !Object.hasOwn(providers, data.provider) ||
-        Object.keys(data).some(k => !['provider', 'mode', 'model', 'key'].includes(k))) return invalid();
+        Object.keys(data).some(k => !['provider', 'mode', 'model', 'key', 'credentialOnly'].includes(k))) return invalid();
     const row = current(data.provider);
     if ('mode' in data) {
       if (!['file', 'live'].includes(data.mode) || !providers[row.provider][data.mode]) return invalid();
@@ -58,6 +67,11 @@ export function createVoice(db) {
     if ('key' in data) {
       if (data.key !== null && (typeof data.key !== 'string' || !/^[!-~]{1,4096}$/.test(data.key))) return invalid();
       row.api_key = data.key;
+    }
+    if ('credentialOnly' in data) {
+      if (data.credentialOnly !== true || !('key' in data) || Object.keys(data).length !== 3) return invalid();
+      credential.run(row.provider, row.mode, row.file, row.live, row.api_key);
+      return json(res, 200, view());
     }
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -100,7 +114,7 @@ export function createVoice(db) {
       return json(res, 502, { code });
     }
   }
-  return { settings, attach, view, call };
+  return { settings, attach, view, call, speak: speech.speak };
 }
 
 export function voiceSession(ws, config, run = recognize) {
@@ -165,5 +179,5 @@ export function voiceSession(ws, config, run = recognize) {
     try { input.enqueue(data); } catch { fail('interrupted'); }
   });
   deadline((maxSeconds + 20) * 1000);
-  send({ type: 'ready', maxSeconds, rate: config.rate, mode: config.mode });
+  send({ type: 'ready', maxSeconds, rate: config.rate, mode: config.mode, provider: config.provider });
 }
