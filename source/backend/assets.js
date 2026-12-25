@@ -43,7 +43,7 @@ export async function loadAssets() {
       return res.end();
     }
     if (['/interface/', '/interface/index.html', '/interface/login'].includes(path)) {
-      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' });
       return res.end(html);
     }
     const file = files.get(resolve(path));

@@ -12,7 +12,7 @@ test(fixture.http, { timeout: 30000 }, async t => {
   const post = (path, data, origin) => get('/api/' + path, data, origin ? { origin } : {});
   const events = async response => (await response.text()).trim().split('\n').map(JSON.parse);
   const page = await get('/');
-  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.equal(page.headers.get('cache-control'), 'private, no-cache');
   const html = await page.text();
   const prefix = html.match(/src="(\/assets\/[a-f0-9]{24})\/frontend\/main\.js"/)?.[1];
   assert.ok(prefix);

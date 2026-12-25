@@ -101,7 +101,7 @@ export function mountApp(app, layout, compact, preferences) {
   function loadHistory(item) {
     if (!item.id || item.sending || item.loading) return;
     if (item.turns && item.generation !== 'running' && item.generation !== 'error' &&
-      performance.now() - item.historyAt < 30000) return;
+      Date.now() - item.historyAt < 30000) return;
     refresh(item);
   }
 
@@ -122,7 +122,7 @@ export function mountApp(app, layout, compact, preferences) {
       item.model = model;
       item.thinking ??= thinking;
       item.turns = chats.toTurns(messages);
-      item.historyAt = performance.now();
+      item.historyAt = Date.now();
       item.generation = busy ? 'running' : 'done';
       if (busy && (activeSession === item || wasRunning)) item.poll = setTimeout(() => refresh(item), 1500);
     } catch (error) {
@@ -187,7 +187,7 @@ export function mountApp(app, layout, compact, preferences) {
       item.thinking = result.thinking;
       item.selection = null;
       item.turns = chats.toTurns(result.messages);
-      item.historyAt = performance.now();
+      item.historyAt = Date.now();
       item.generation = result.status;
       item.unread = item !== activeSession;
       if (result.status === 'truncated') showToast(i18n.chat.lengthLimit);
@@ -893,4 +893,8 @@ export function mountApp(app, layout, compact, preferences) {
   });
   renderAppFrame();
   loadWorkspace();
+  return function resume() {
+    if (closePromptEditor || document.querySelector('.ui-backdrop,dialog[open]')) return;
+    loadHistory(activeSession);
+  };
 }

@@ -1,12 +1,14 @@
 let csrfToken;
 let authenticated = false;
+let expiryTimer;
 let signingOut = false;
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('xi-session') : null;
 if (channel) channel.onmessage = event => {
   if (authenticated && event.data === 'logout') lock();
 };
 
-function lock() {
+export function lock() {
+  clearTimeout(expiryTimer);
   authenticated = false;
   document.body.replaceChildren();
   location.replace('/interface/login');
@@ -62,11 +64,15 @@ export function traceStartup(failed = false) {
     fontBytes: fonts.reduce((sum, font) => sum + font.transferSize, 0) });
 }
 
-export async function readSession() {
-  return requestJson('me', undefined, AbortSignal.timeout(15000), state => {
+export async function readSession(signal = AbortSignal.timeout(15000)) {
+  return requestJson('me', undefined, signal, state => {
+    signal.throwIfAborted();
+    if (typeof state?.authenticated !== 'boolean' || typeof state.csrfToken !== 'string' ||
+      (state.authenticated && !Number.isFinite(state.expiresInMs))) throw new Error('DISCONNECTED');
+    clearTimeout(expiryTimer);
     csrfToken = state.csrfToken;
     authenticated = state.authenticated;
-    if (authenticated) setTimeout(lock, state.expiresInMs);
+    if (authenticated) expiryTimer = setTimeout(lock, state.expiresInMs);
   });
 }
 

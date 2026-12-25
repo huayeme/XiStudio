@@ -94,6 +94,7 @@ export default {
     limited: '尝试次数过多，请稍后再试',
     cookies: '无法验证登录状态，请允许本站使用 Cookie 后重试',
     failed: '连接失败，请检查网络或服务状态后重试',
+    reconnecting: '连接中断，正在重试…',
     retry: '重试',
     installCode: code => `XiStudio 一次性安装码（15 分钟内有效）：${code}`,
     storage: '无法初始化站点鉴权数据',

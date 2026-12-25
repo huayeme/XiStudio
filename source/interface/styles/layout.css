@@ -432,6 +432,17 @@ input.xs-sess-title {
 .ui-row-control:has(:is(.xs-login-duration, .xs-default-thinking, .xs-profile-name)) { width: var(--w-setting-short); }
 .ui-row-control :is(.xs-login-duration, .xs-default-thinking, .xs-profile-name) { width: 100%; }
 
+html[data-verifying] body > :not(.xs-session-shield) { visibility: hidden; }
+.xs-session-shield {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-inline);
+  color: var(--fg-muted);
+  background: var(--bg);
+}
 .xs-access {
   display: flex;
   height: 100dvh;
