@@ -2,6 +2,8 @@ import { i18n } from '../../interface/i18n/index.js';
 import { createIconButton, el, iconEl, showToast } from '../../interface/components/index.js';
 import { openVoiceSocket } from '../session.js';
 
+import { openCall } from './call.js';
+
 const text = i18n.voice;
 
 function capture({ onStatus, onText, onEnd }) {
@@ -108,7 +110,7 @@ export function createVoiceInput(configure) {
   let active, view;
   function sync() {
     const { mic, cancel, status, left, input, syncSend } = view;
-    left.hidden = !!active;
+    view.call.hidden = left.hidden = !!active;
     input.readOnly = !!active;
     cancel.hidden = status.hidden = !active;
     status.textContent = active?.label ?? '';
@@ -160,9 +162,10 @@ export function createVoiceInput(configure) {
     const cancel = createIconButton('close', { label: i18n.chat.cancel, onClick: () => active?.cancel() });
     const status = el('span', 't-caption xs-voice-status');
     left.after(status);
-    right.append(cancel, mic);
+    const call = createIconButton('phone', { label: i18n.call.title, onClick: () => openCall(configure) });
+    right.append(cancel, mic, call);
     if (active) input.value = view.input.value;
-    view = { item, input, left, mic, cancel, status, syncSend };
+    view = { item, input, left, mic, call, cancel, status, syncSend };
     sync();
   };
 }

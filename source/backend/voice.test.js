@@ -7,6 +7,7 @@ import { browser, launch } from '../../tests/access.js';
 import { fixture } from '../../tests/i18n/index.js';
 import { isolateAgent, project } from '../../tests/project.js';
 import { voiceSession } from './voice.js';
+import { callToken } from '../adapter/voice.js';
 
 before(isolateAgent);
 
@@ -17,10 +18,14 @@ test(fixture.voiceSettings, { timeout: 20000 }, async t => {
   const client = browser(base);
   const settings = data => client.request('/api/voice', data);
   assert.equal((await settings()).status, 401);
+  assert.equal((await client.request('/api/voice-call', {})).status, 401);
   await client.state();
   await client.request('/api/setup', { code, password: randomBytes(24).toString('hex') });
   const { csrfToken } = await client.state();
   const state = await (await settings()).json();
+  const callMissing = await client.request('/api/voice-call', {});
+  assert.equal(callMissing.status, 400);
+  assert.deepEqual(await callMissing.json(), { code: 'CALL_KEY' });
   assert.equal(state.mode, 'file');
   assert.equal(state.configured, false);
   assert.equal(state.providers.groq.live, undefined);
@@ -95,4 +100,19 @@ test(fixture.voiceSocket, async () => {
   const invalid = open('file');
   invalid.emit('message', Buffer.alloc(3), true);
   assert.equal(invalid.frames.at(-1).type, 'error');
+});
+
+test('OpenAI WebRTC', async () => {
+  const key = randomBytes(20).toString('hex');
+  const token = await callToken(key, 'test', async (url, options) => {
+    assert.equal(url, 'https://api.openai.com/v1/realtime/client_secrets');
+    assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer ' + key);
+    const { session, expires_after } = JSON.parse(options.body);
+    assert.equal(session.model, 'gpt-realtime-2.1');
+    assert.equal(session.audio.input.turn_detection.type, 'server_vad');
+    assert.equal(session.audio.input.transcription.model, 'gpt-transcribe');
+    assert.equal(expires_after.seconds, 60);
+    return Response.json({ value: 'ephemeral' });
+  });
+  assert.equal(token, 'ephemeral');
 });

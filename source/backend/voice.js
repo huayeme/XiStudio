@@ -1,5 +1,6 @@
 import { WebSocketServer, WebSocket } from 'ws';
-import { providers, recognize } from '../adapter/voice.js';
+import { i18n } from '../interface/i18n/index.js';
+import { callToken, providers, recognize } from '../adapter/voice.js';
 import { body, json } from './http.js';
 
 const maxSeconds = 120;
@@ -66,7 +67,20 @@ export function createVoice(db) {
       sockets.close();
     });
   }
-  return { settings, attach, view };
+  async function call(res) {
+    res.setHeader('Cache-Control', 'no-store');
+    const key = current('openai').api_key;
+    if (!key) return json(res, 400, { code: 'CALL_KEY' });
+    try {
+      const token = await callToken(key, i18n.call.instructions);
+      return json(res, 200, { token });
+    } catch (error) {
+      const code = [401, 403].includes(error.statusCode) ? 'CALL_AUTH' :
+        error.statusCode === 429 ? 'CALL_QUOTA' : 'CALL_FAILED';
+      return json(res, 502, { code });
+    }
+  }
+  return { settings, attach, view, call };
 }
 
 export function voiceSession(ws, config, run = recognize) {

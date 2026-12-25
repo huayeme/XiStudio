@@ -8,6 +8,7 @@ if (channel) channel.onmessage = event => {
 };
 
 export function lock() {
+  window.dispatchEvent(new Event('xs-lock'));
   clearTimeout(expiryTimer);
   authenticated = false;
   document.body.replaceChildren();

@@ -77,3 +77,17 @@ export async function recognize({ provider, mode, model, key, rate }, audio, abo
   }
   return await result.text;
 }
+
+export async function callToken(apiKey, instructions, transport = fetch) {
+  const provider = createOpenAI({ apiKey, baseURL: 'https://api.openai.com/v1',
+    fetch: (url, options) => transport(url, { ...options, signal: AbortSignal.timeout(15000) }) });
+  const { token } = await provider.experimental_realtime.getToken({
+    model: 'gpt-realtime-2.1', api: 'realtime', expiresAfterSeconds: 60,
+    sessionConfig: {
+      instructions, voice: 'marin', outputModalities: ['audio'],
+      inputAudioTranscription: { model: 'gpt-transcribe' },
+      turnDetection: { type: 'server-vad', silenceDurationMs: 550, prefixPaddingMs: 300 },
+    },
+  });
+  return token;
+}
