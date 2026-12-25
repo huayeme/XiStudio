@@ -74,7 +74,7 @@ export function openPromptPage(modal, scope) {
   });
 }
 
-export function openSessionSettings(item, confirmDiscard, mobile) {
+export function openSessionSettings(item, confirmDiscard) {
   const editor = createEditor('session', item);
   const previousFocus = document.activeElement;
   const backdrop = el('div', 'ui-backdrop');
@@ -96,7 +96,6 @@ export function openSessionSettings(item, confirmDiscard, mobile) {
   dialog.append(head, body);
 
   function dismiss() {
-    stopTracking?.();
     backdrop.remove();
     if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
   }
@@ -126,7 +125,6 @@ export function openSessionSettings(item, confirmDiscard, mobile) {
   };
   backdrop.append(dialog);
   document.body.append(backdrop);
-  const stopTracking = mobile?.trackSettings(dialog);
   close.focus({ preventScroll: true });
   editor.render(body, dismiss, cancel);
 }

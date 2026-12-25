@@ -36,7 +36,6 @@ export function createSettings({
   syncProfile, syncAppearance, confirmDiscardChanges, renderPrivacy, showHistory, confirmLogout,
 }) {
   const { profile: profileState, appearance } = preferences;
-  let returnToChat = false;
   let avatarBusy = false;
 
   async function changeAppearance(key, value) {
@@ -80,14 +79,12 @@ export function createSettings({
   }
 
   const stage = el('div', 'ui-backdrop ui-settings');
-  let settingsTrigger, stopTracking;
+  let settingsTrigger;
   if (mobile) stage.classList.add('xs-mobile-settings');
 
   function closeSettings() {
     document.body.removeEventListener('keydown', onSettingsKey);
     stage.remove();
-    stopTracking?.(returnToChat);
-    returnToChat = false;
     app.inert = false;
     if (settingsTrigger?.isConnected) settingsTrigger.focus({ preventScroll: true });
   }
@@ -1237,7 +1234,6 @@ export function createSettings({
     settingsTrigger = document.activeElement;
     app.inert = true;
     document.body.append(stage);
-    if (mobile) stopTracking = mobile.trackSettings(settingsModal.root);
     document.body.addEventListener('keydown', onSettingsKey);
     settingsModal.root.focus({ preventScroll: true });
     if (page === archiveEntry.page) showHistory();
@@ -1248,9 +1244,5 @@ export function createSettings({
 
   return {
     settingsModal, openSettingsCategory, composerModel, loadCatalog, revealSetting,
-    closeToChat() {
-      returnToChat = !!mobile;
-      settingsModal.requestClose();
-    },
   };
 }

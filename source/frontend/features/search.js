@@ -75,15 +75,12 @@ export function mountSearch({
   }
 
   const triggerGlobalSearch = () => {
-    let untrack;
-    const dialog = openGlobalSearchDialog({
+    openGlobalSearchDialog({
       title: i18n.search.global,
       placeholder: mobile ? i18n.search.chatPlaceholder : i18n.search.globalPlaceholder,
       search: runGlobalSearch,
       onSelect: handleGlobalSearchSelect,
-      onClose: () => untrack?.(),
     });
-    if (mobile) untrack = mobile.trackSearch(dialog);
   };
 
   document.addEventListener('keydown', event => {

@@ -27,7 +27,6 @@ export function mountSidebar({ frame, side, pane, expand, collapse, warmRecent }
   side.id = 'sessionDrawer';
   side.ariaLabel = i18n.ui.sidebar;
   expand.setAttribute('aria-controls', side.id);
-  let confirmDialog;
   function toggle(open) {
     if (expand.getAttribute('aria-expanded') === String(open)) return;
     closeMenu();
@@ -40,60 +39,21 @@ export function mountSidebar({ frame, side, pane, expand, collapse, warmRecent }
   function open() {
     if (!side.hidden) return;
     document.activeElement.blur();
-    history.pushState({ drawer: true }, '');
     toggle(true);
     warmRecent();
   }
   function close() {
     if (side.hidden) return;
     toggle(false);
-    if (history.state?.drawer) history.back();
   }
   expand.onclick = open;
   collapse.onclick = shade.onclick = close;
   swipe(pane.querySelector('.xs-chat-body'), 1, open);
   swipe(side, -1, close);
-  window.addEventListener('popstate', () => {
-    if (!side.hidden && !history.state?.drawer) {
-      if (confirmDialog || document.querySelector('.ui-menu')) {
-        history.pushState({ drawer: true }, '');
-        if (confirmDialog) confirmDialog.close();
-        else closeMenu({ restoreFocus: true });
-        return;
-      }
-    }
-    toggle(!!history.state?.drawer);
-  });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || side.hidden || event.isComposing || event.target.matches('input,textarea')) return;
     if (!document.querySelector('.ui-menu,.ui-backdrop,dialog[open]')) close();
   }, true);
-  toggle(!!history.state?.drawer);
-  return { close, setConfirmDialog(dialog) { confirmDialog = dialog; } };
-}
-
-export function trackSearch(dialog) {
-  history.pushState({ search: true }, '');
-  const onBack = () => dialog.close();
-  window.addEventListener('popstate', onBack, { once: true });
-  return () => {
-    window.removeEventListener('popstate', onBack);
-    if (history.state?.search) history.back();
-  };
-}
-
-export function trackSettings(root) {
-  const state = { ...history.state, settings: true };
-  const push = () => history.pushState(state, '');
-  function back() {
-    push();
-    const target = document.querySelector('.ui-dialog') || root;
-    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-  }
-  push();
-  window.addEventListener('popstate', back);
-  return (toChat = false) => {
-    window.removeEventListener('popstate', back);
-    if (history.state?.settings) history.go(toChat && state.drawer ? -2 : -1);
-  };
+  toggle(false);
+  return { close, get open() { return !side.hidden; } };
 }

@@ -227,7 +227,7 @@ export function mountApp(app, layout, compact, preferences) {
   }
 
   function selectSession(item) {
-    if (!mobile || !settingsModal?.root.isConnected) sidebar.close();
+    sidebar.close();
     const previous = activeSession;
     activeSession = item ?? { mode: 'empty' };
     activeSession.unread = false;
@@ -309,9 +309,9 @@ export function mountApp(app, layout, compact, preferences) {
       workspace: workspaces.current,
       createRow: createSessionRow,
       onLeave() { historyView = null; },
-      onOpen(item) {
-        selectSession(item);
-        settings.closeToChat();
+      async onOpen(item) {
+        await settingsModal.requestClose();
+        if (!settingsModal.root.isConnected) selectSession(item);
       },
       onRestore: unavailable,
       onDelete: deleteSessions,
@@ -324,16 +324,11 @@ export function mountApp(app, layout, compact, preferences) {
 
   function deleteSessions(items) {
     const single = items.length === 1;
-    const dialog = openConfirmDialog({
+    openConfirmDialog({
       title: single ? i18n.chat.deleteTitle : i18n.chat.deleteManyTitle(items.length),
       description: single ? i18n.chat.deleteWarning(items[0].title) : i18n.chat.deleteManyWarning,
-      onCancel: () => sidebar.setConfirmDialog?.(null),
-      onConfirm() {
-        sidebar.setConfirmDialog?.(null);
-        unavailable();
-      },
+      onConfirm: unavailable,
     });
-    sidebar.setConfirmDialog?.(dialog);
   }
 
   const exportOptions = Object.entries(i18n.chat.formats).map(([value, format]) => ({
@@ -361,7 +356,7 @@ export function mountApp(app, layout, compact, preferences) {
       onSelect(option) {
         const { value } = option;
         if (value === 'rename') return queueMicrotask(() => renameSession(item, title));
-        if (value === 'settings') return openSessionSettings(item, confirmDiscardChanges, mobile);
+        if (value === 'settings') return openSessionSettings(item, confirmDiscardChanges);
         if (value === 'compact') return unavailable();
         if (value === 'delete') return deleteSessions([item]);
         if (value === 'archive') return unavailable();
@@ -454,19 +449,14 @@ export function mountApp(app, layout, compact, preferences) {
   renderSessions();
 
   function confirmLogout() {
-    const fromSidebar = !settingsModal.root.isConnected;
-    const clearDialog = () => { if (fromSidebar) sidebar.setConfirmDialog?.(null); };
-    const dialog = openConfirmDialog({
+    openConfirmDialog({
       title: i18n.security.logoutTitle,
       description: i18n.security.logoutText,
       tone: 'danger',
-      onCancel: clearDialog,
       onConfirm() {
-        clearDialog();
         logoutSite().catch(() => showToast(i18n.security.logoutFailed, 'error'));
       },
     });
-    if (fromSidebar) sidebar.setConfirmDialog?.(dialog);
   }
 
   const sideFoot = el('div', 'xs-side-foot');
@@ -513,7 +503,7 @@ export function mountApp(app, layout, compact, preferences) {
   globalSearchBtn.setAttribute('aria-keyshortcuts', 'Control+K Meta+K');
   const firstPrompt = createIconButton('settings', {
     label: i18n.prompts.session,
-    onClick: () => openSessionSettings(activeSession, confirmDiscardChanges, mobile),
+    onClick: () => openSessionSettings(activeSession, confirmDiscardChanges),
   });
   chatTopRight.append(firstPrompt, globalSearchBtn);
 
