@@ -1,6 +1,6 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { i18n } from '../interface/i18n/index.js';
-import { callToken, providers, recognize } from '../adapter/voice.js';
+import { callModels, callVoices, callToken, providers, recognize } from '../adapter/voice.js';
 import { body, json } from './http.js';
 
 const maxSeconds = 120;
@@ -10,6 +10,12 @@ export function createVoice(db) {
     provider TEXT PRIMARY KEY, mode TEXT NOT NULL, file TEXT NOT NULL, live TEXT, api_key TEXT,
     selected INTEGER NOT NULL CHECK(selected IN (0,1))
   ) STRICT`);
+  db.exec(`CREATE TABLE IF NOT EXISTS voice_call (
+    id INTEGER PRIMARY KEY CHECK(id=1), model TEXT NOT NULL, voice TEXT NOT NULL
+  ) STRICT`);
+  db.prepare('INSERT OR IGNORE INTO voice_call VALUES(1,?,?)').run(callModels[0], callVoices[0]);
+  const readCall = db.prepare('SELECT model, voice FROM voice_call WHERE id=1');
+  const writeCall = db.prepare('UPDATE voice_call SET model=coalesce(?,model), voice=coalesce(?,voice) WHERE id=1');
   const get = db.prepare('SELECT * FROM voice_provider WHERE provider=?');
   const selected = db.prepare('SELECT provider FROM voice_provider WHERE selected=1');
   const clear = db.prepare('UPDATE voice_provider SET selected=0 WHERE selected=1');
@@ -21,13 +27,23 @@ export function createVoice(db) {
   }
   function view() {
     const { provider, mode, file, live, api_key } = current();
-    return { provider, mode, file, live, configured: !!api_key, providers };
+    return { provider, mode, file, live, configured: !!api_key, providers,
+      call: { ...readCall.get(), models: callModels, voices: callVoices, configured: !!current('openai').api_key } };
   }
   async function settings(req, res) {
     if (req.method === 'GET') return json(res, 200, view());
     const invalid = () => json(res, 400, { code: 'INVALID_INPUT' });
     if (req.method !== 'POST') return invalid();
     const data = await body(req, 8192);
+    if (data?.call) {
+      const { model, voice } = data.call;
+      if (Object.keys(data).length !== 1 || (!model && !voice) ||
+          Object.keys(data.call).some(k => !['model', 'voice'].includes(k)) ||
+          (model !== undefined && !callModels.includes(model)) ||
+          (voice !== undefined && !callVoices.includes(voice))) return invalid();
+      writeCall.run(model ?? null, voice ?? null);
+      return json(res, 200, view());
+    }
     if (!data || typeof data.provider !== 'string' || !Object.hasOwn(providers, data.provider) ||
         Object.keys(data).some(k => !['provider', 'mode', 'model', 'key'].includes(k))) return invalid();
     const row = current(data.provider);
@@ -67,13 +83,14 @@ export function createVoice(db) {
       sockets.close();
     });
   }
-  async function call(res, { system, project, session }, messages) {
+  async function call(res, context, messages = []) {
     res.setHeader('Cache-Control', 'no-store');
     const key = current('openai').api_key;
     if (!key) return json(res, 400, { code: 'CALL_KEY' });
     try {
-      const instructions = [i18n.call.instructions, system, project, session].filter(Boolean).join('\n\n');
-      const token = await callToken(key, instructions);
+      const instructions = context ? [i18n.call.instructions, context.system, context.project, context.session]
+        .filter(Boolean).join('\n\n') : i18n.call.samplePrompt;
+      const token = await callToken(key, { ...readCall.get(), instructions, sample: !context });
       const history = messages.filter(({ role, text }) => (role === 'user' || role === 'assistant') && text)
         .map(({ role, text }) => ({ role, text }));
       return json(res, 200, { token, history });

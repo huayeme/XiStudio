@@ -27,6 +27,14 @@ test(fixture.voiceSettings, { timeout: 20000 }, async t => {
   const callMissing = await client.request('/api/voice-call', { id: null });
   assert.equal(callMissing.status, 400);
   assert.deepEqual(await callMissing.json(), { code: 'CALL_KEY' });
+  assert.equal(state.call.model, 'gpt-realtime-2.1');
+  assert.equal(state.call.voice, 'marin');
+  assert.equal(state.call.voices.length, 10);
+  for (const call of [{}, { voice: 'bad' }, { model: 'bad' }, { voice: null }, { key: 'bad' }]) {
+    assert.equal((await settings({ call })).status, 400);
+  }
+  await settings({ call: { model: 'gpt-realtime-mini' } });
+  await settings({ call: { voice: 'cedar' } });
   assert.equal(state.mode, 'file');
   assert.equal(state.configured, false);
   assert.equal(state.providers.groq.live, undefined);
@@ -37,6 +45,8 @@ test(fixture.voiceSettings, { timeout: 20000 }, async t => {
   const key = randomBytes(24).toString('hex');
   const updated = await (await settings({ provider: 'openai', key, mode: 'live' })).json();
   assert.equal(updated.configured, true);
+  assert.equal(updated.call.model, 'gpt-realtime-mini');
+  assert.equal(updated.call.voice, 'cedar');
   assert.ok(!JSON.stringify(updated).includes(key));
   const startup = await client.request('/api/settings?include=voice');
   assert.equal(startup.headers.get('cache-control'), 'no-store');
@@ -47,6 +57,19 @@ test(fixture.voiceSettings, { timeout: 20000 }, async t => {
   const groq = await (await settings({ provider: 'groq', mode: 'file', model })).json();
   assert.equal(groq.configured, false);
   assert.equal(groq.file, model);
+  assert.equal(groq.call.configured, true);
+  assert.equal((await client.request('/api/voice-call', { sample: true, id: null })).status, 400);
+  const upstream = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const { session } = JSON.parse(options.body);
+    assert.equal(session.model, 'gpt-realtime-mini');
+    assert.equal(session.audio.output.voice, 'cedar');
+    assert.equal(session.audio.input.turn_detection, null);
+    assert.equal(session.audio.input.transcription, undefined);
+    return Response.json({ value: 'sample-token' });
+  });
+  const sample = await client.request('/api/voice-call', { sample: true });
+  upstream.mock.restore();
+  assert.deepEqual(await sample.json(), { token: 'sample-token', history: [] });
   const connect = (origin = base, token = csrfToken) => new WebSocket(base.replace('http:', 'ws:') + '/api/voice/stream',
     `voice.${token}`, { origin, headers: { cookie: client.cookie } });
   await assert.rejects(once(connect('https://other.invalid'), 'open'));
@@ -105,7 +128,7 @@ test(fixture.voiceSocket, async () => {
 
 test('OpenAI WebRTC', async () => {
   const key = randomBytes(20).toString('hex');
-  const token = await callToken(key, 'test', async (url, options) => {
+  const token = await callToken(key, { instructions: 'test', model: 'gpt-realtime-2.1', voice: 'marin' }, async (url, options) => {
     assert.equal(url, 'https://api.openai.com/v1/realtime/client_secrets');
     assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer ' + key);
     const { session, expires_after } = JSON.parse(options.body);

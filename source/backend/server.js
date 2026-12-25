@@ -65,7 +65,10 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     if (req.method === 'GET' && pathname === '/api/preview') return uploads.preview(res, searchParams.get('token'));
     if (pathname === '/api/prompt') return prompts.handle(req, res, searchParams);
     if (req.method === 'POST' && pathname === '/api/voice-call') {
-      const { id } = await body(req) ?? {};
+      const data = await body(req);
+      if (data?.sample === true && Object.keys(data).length === 1) return voice.call(res, null);
+      if (!data || Object.keys(data).length !== 1) return json(res, 400, { code: 'INVALID_INPUT' });
+      const { id } = data;
       if (id !== null && (typeof id !== 'string' || !id)) return json(res, 400, { code: 'INVALID_INPUT' });
       const chat = id ? await openChat(workspace, id) : null;
       try {

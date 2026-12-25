@@ -78,15 +78,20 @@ export async function recognize({ provider, mode, model, key, rate }, audio, abo
   return await result.text;
 }
 
-export async function callToken(apiKey, instructions, transport = fetch) {
+export const callModels = ['gpt-realtime-2.1', 'gpt-realtime-2.1-mini', 'gpt-realtime-2', 'gpt-realtime-1.5', 'gpt-realtime', 'gpt-realtime-mini'];
+export const callVoices = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
+
+export async function callToken(apiKey, { model, voice, instructions, sample }, transport = fetch) {
   const provider = createOpenAI({ apiKey, baseURL: 'https://api.openai.com/v1',
     fetch: (url, options) => transport(url, { ...options, signal: AbortSignal.timeout(15000) }) });
   const { token } = await provider.experimental_realtime.getToken({
-    model: 'gpt-realtime-2.1', api: 'realtime', expiresAfterSeconds: 60,
+    model, api: 'realtime', expiresAfterSeconds: 60,
     sessionConfig: {
-      instructions, voice: 'marin', outputModalities: ['audio'],
-      inputAudioTranscription: { model: 'gpt-transcribe' },
-      turnDetection: { type: 'server-vad', silenceDurationMs: 550, prefixPaddingMs: 300 },
+      instructions, voice, outputModalities: ['audio'],
+      ...(sample ? { turnDetection: { type: 'disabled' } } : {
+        inputAudioTranscription: { model: 'gpt-transcribe' },
+        turnDetection: { type: 'server-vad', silenceDurationMs: 550, prefixPaddingMs: 300 },
+      }),
     },
   });
   return token;

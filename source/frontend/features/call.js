@@ -30,9 +30,9 @@ function subtitles(container) {
   };
 }
 
-export function openCall(configure, session) {
+export function openCall({ configure, session, sample }) {
   const dialog = el('dialog', 'xs-call');
-  dialog.ariaLabel = text.title;
+  dialog.ariaLabel = sample ? text.sample : text.title;
   const status = el('span', 't-caption'), clock = el('span', 't-caption');
   status.setAttribute('role', 'status');
   const header = el('div'), actions = el('div'), history = el('section', 't-body');
@@ -49,17 +49,19 @@ export function openCall(configure, session) {
     mute.setAttribute('aria-pressed', String(!track.enabled));
   } });
   const play = createButton(text.play, { onClick: playAudio });
-  const stop = createButton(text.hangup, { variant: 'danger', onClick: () => end(text.ended) });
+  const stop = createButton(sample ? text.stopSample : text.hangup, { variant: 'danger', onClick: sample ? close : () => end(text.ended) });
   const dismiss = createButton(text.close, { onClick: close });
   setup.hidden = mute.hidden = stop.hidden = play.hidden = true;
-  header.append(el('strong', '', text.title), status, clock);
+  header.append(el('strong', '', dialog.ariaLabel), status, clock);
   actions.append(play, mute, stop, dismiss, start, setup);
-  dialog.append(header, el('p', 't-caption', text.note), history, speaker, actions);
+  dialog.append(header, el('p', 't-caption', sample ? `${sample.model} · ${sample.voice}` : text.note), history, speaker, actions);
   document.body.append(dialog);
   dialog.oncancel = event => { event.preventDefault(); close(); };
   window.addEventListener('pagehide', close, { signal });
   window.addEventListener('xs-lock', close, { signal });
+  dialog.onkeydown = event => { if (event.key === 'Escape') event.stopPropagation(); };
   dialog.showModal();
+  if (sample) connect();
 
   function end(message) {
     if (signal.aborted) return;
@@ -102,23 +104,27 @@ export function openCall(configure, session) {
     try { item = JSON.parse(data); } catch { return; }
     if (typeof item?.type !== 'string') return;
     if (item.type === 'error' || (item.type === 'response.done' && item.response?.status === 'failed')) return end(text.failed);
+    if (sample && item.type === 'output_audio_buffer.stopped') return close();
     if (states[item.type]) status.textContent = states[item.type];
     update(item);
   }
   async function connect() {
-    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return end(voice.unsupported);
+    if ((!sample && !navigator.mediaDevices?.getUserMedia) || !window.RTCPeerConnection) return end(voice.unsupported);
     start.hidden = dismiss.hidden = true;
     stop.hidden = false;
     status.textContent = text.connecting;
     timeout = setTimeout(() => end(text.timeout), 30000);
     try {
-      const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      track = media.getAudioTracks()[0];
-      if (signal.aborted) return track.stop();
-      track.enabled = false;
-      track.onended = () => end(voice.microphone);
       pc = new RTCPeerConnection();
-      pc.addTrack(track, media);
+      if (sample) pc.addTransceiver('audio', { direction: 'recvonly' });
+      else {
+        const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        track = media.getAudioTracks()[0];
+        if (signal.aborted) return track.stop();
+        track.enabled = false;
+        track.onended = () => end(voice.microphone);
+        pc.addTrack(track, media);
+      }
       pc.addEventListener('track', event => {
         speaker.srcObject = new MediaStream([event.track]);
         playAudio();
@@ -135,8 +141,9 @@ export function openCall(configure, session) {
       channel.addEventListener('error', fail, { signal });
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      const { token, history } = await requestJson('voice-call', { id: session.id ?? null }, signal);
+      const { token, history } = await requestJson('voice-call', sample ? { sample: true } : { id: session.id ?? null }, signal);
       channel.addEventListener('open', () => {
+        if (sample) return channel.send(JSON.stringify({ type: 'response.create' }));
         if (!history.length) return connected();
         status.textContent = text.loading;
         const reset = () => {
@@ -156,9 +163,9 @@ export function openCall(configure, session) {
       await pc.setRemoteDescription({ type: 'answer', sdp: await answer.text() });
     } catch (error) {
       if (signal.aborted) return;
-      setup.hidden = error.message !== 'CALL_KEY';
+      setup.hidden = !configure || error.message !== 'CALL_KEY';
       const errors = { CALL_KEY: text.missing, CALL_AUTH: voice.invalidKey, CALL_QUOTA: voice.quota };
-      end(!track ? voice.microphone : errors[error.message] || text.failed);
+      end(!sample && !track ? voice.microphone : errors[error.message] || text.failed);
     }
   }
 }

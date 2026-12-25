@@ -1,3 +1,4 @@
+import { openCall } from './call.js';
 import { cache } from '../cache.js';
 import { i18n } from '../../interface/i18n/index.js';
 import { createButton, createFormSection, createIconButton, createPasswordInput, createSelect,
@@ -11,12 +12,15 @@ const scope = ['voice'];
 export function renderVoiceSettings(content) {
   const service = createFormSection(text.service);
   const modes = createFormSection(text.modes);
-  content.append(service, modes);
+  const labels = i18n.call;
+  const listen = createButton(labels.sample, { disabled: true, size: 'sm' });
+  const calls = createFormSection(labels.title, { actions: listen });
+  content.append(service, modes, calls);
   let dirty = false, editingKey = false;
 
   async function refresh(data) {
     const saving = !!data || cache.saving(scope);
-    if (saving || !cache.peek(scope)) service.inert = modes.inert = true;
+    if (saving || !cache.peek(scope)) service.inert = modes.inert = calls.inert = true;
     try {
       const state = await cache.read(scope, () => requestJson('voice', data, AbortSignal.timeout(15000)), { write: !!data });
       if (!content.contains(service) || state !== cache.peek(scope)) return;
@@ -29,7 +33,7 @@ export function renderVoiceSettings(content) {
     } finally {
       if (!cache.pending(scope)) {
         service.inert = false;
-        modes.inert = dirty;
+        modes.inert = calls.inert = dirty;
       }
     }
   }
@@ -44,7 +48,7 @@ export function renderVoiceSettings(content) {
     function editing(value) {
       dirty = value;
       select.root.disabled = value;
-      modes.inert = value;
+      modes.inert = calls.inert = value;
     }
     function showKey() {
       editingKey = false;
@@ -92,6 +96,17 @@ export function renderVoiceSettings(content) {
       }).root);
       modes.append(card);
     }
+    const { call } = state;
+    function callSetting(field, choices) {
+      const control = createSelect({ label: labels[field], value: call[field],
+        options: choices.map(value => ({ value, label: value })),
+        onChange: value => { if (value !== call[field]) refresh({ call: { [field]: value } }); } });
+      return createSettingRow(labels[field], control.root, { fullWidth: field === 'model' });
+    }
+    listen.disabled = !call.configured;
+    listen.onclick = () => openCall({ sample: call });
+    calls.replaceChildren(calls.firstChild, callSetting('model', call.models), callSetting('voice', call.voices),
+      el('p', 'ui-section-sub t-caption', call.configured ? labels.sampleInfo : labels.missing));
   }
   if (cache.peek(scope)) render(cache.peek(scope));
   if (!cache.fresh(scope)) refresh();

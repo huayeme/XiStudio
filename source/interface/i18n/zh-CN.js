@@ -335,8 +335,11 @@ export default {
   },
   call: {
     title: '语音通话', start: '开始通话', hangup: '挂断', close: '关闭', play: '播放声音',
+    model: '通话模型', voice: '通话音色', sample: '试听音色', stopSample: '停止试听',
+    sampleInfo: '使用 OpenAI 语音服务密钥。试听按 API 用量计费，不开启麦克风，不读取聊天。',
+    samplePrompt: '请用自然的中文语气只朗读这句话，不要添加其他内容：你好，很高兴听到你的声音。今天过得怎么样？',
     loading: '正在载入聊天记录…',
-    note: '通话时会将当前对话的文字记录、已启用的提示词和麦克风音频发送至 OpenAI。gpt-realtime-2.1 按 API 用量计费。',
+    note: '通话时会将当前对话的文字记录、已启用的提示词和麦克风音频发送至 OpenAI，按 API 用量计费。',
     instructions: '默认使用简体中文自然交流，简短回答。听不清时请对方重复。结合当前聊天记录继续对话。',
     timeout: '通话连接超时', connecting: '正在连接…', ready: '请说话', listening: '正在听你说', thinking: '正在思考', replying: '正在回答',
     mute: '静音', unmute: '取消静音', me: '我', unknown: '（未能识别）', ended: '通话已结束',
