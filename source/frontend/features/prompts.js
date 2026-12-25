@@ -1,5 +1,5 @@
 import { i18n } from '../../interface/i18n/index.js';
-import { request } from '../session.js';
+import { request, requestJson } from '../session.js';
 import {
   setFormActions, createButton, createFormSection, createIconButton, createSwitch, el, showToast,
 } from '../../interface/components/index.js';
@@ -18,7 +18,7 @@ function createEditor(scope, item) {
     body.textContent = i18n.chat.loading;
     try {
       original = pending ? item.initialPrompt ?? { enabled: true, body: '' } :
-        await (await request(path, undefined, AbortSignal.timeout(15000))).json();
+        await requestJson(path, undefined, AbortSignal.timeout(15000));
     } catch {
       body.textContent = text.loadFailed;
       return;

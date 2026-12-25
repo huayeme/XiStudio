@@ -1,4 +1,5 @@
 export const fixture = {
+  diagnostics: 'correlate redacted client and server timings and classify stream failures',
   activity: 'stream thinking and tool execution, restore ordered history and apply session reasoning levels',
   thought: '检查测试文件',
   formatted: '**read** 和 `sample.txt` <img src=x onerror=alert(1)>\n\n```python\nprint("' + 'x'.repeat(100) + '")\n```',

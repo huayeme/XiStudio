@@ -1,4 +1,4 @@
-import { request } from './session.js';
+import { request, requestJson } from './session.js';
 import { i18n } from '../interface/i18n/index.js';
 const errors = {
   UPLOAD_FAILED: i18n.chat.uploadFailed,
@@ -17,16 +17,16 @@ export function errorText(error) {
   return errors[error.message] || i18n.errors.connection;
 }
 
-export const catalog = async () => (await request('models')).json();
-export const logout = async provider => (await request('provider-logout', { provider })).json();
-export const answer = async (id, value, signal) => (await request('provider-answer', { id, value }, signal)).json();
+export const catalog = apply => requestJson('models', undefined, undefined, apply);
+export const logout = async provider => requestJson('provider-logout', { provider });
+export const answer = async (id, value, signal) => requestJson('provider-answer', { id, value }, signal);
 export async function login(provider, method, signal, onEvent) {
-  return readStream(await request('provider-login', { provider, method }, signal), onEvent);
+  return request('provider-login', { provider, method }, signal, { stream: response => readStream(response, onEvent) });
 }
-export const saveDefault = async selection => (await request('default-model', selection)).json();
-export const list = async () => (await request('chats')).json();
-export const historyOf = async id => (await request('chat?id=' + encodeURIComponent(id))).json();
-export const stop = async id => (await request('stop', { id })).json();
+export const saveDefault = async selection => requestJson('default-model', selection);
+export const list = async () => requestJson('chats');
+export const historyOf = async id => requestJson('chat?id=' + encodeURIComponent(id));
+export const stop = async id => requestJson('stop', { id });
 
 const uploaded = new WeakMap();
 
@@ -39,7 +39,7 @@ export async function upload(files, id, signal) {
       const params = new URLSearchParams({ name: file.name });
       if (chat) params.set('id', chat);
       try {
-        record = await (await request('upload?' + params, file, signal)).json();
+        record = await requestJson('upload?' + params, file, signal);
       } catch {
         signal.throwIfAborted();
         throw new Error('UPLOAD_FAILED');
@@ -53,10 +53,11 @@ export async function upload(files, id, signal) {
 }
 
 export async function send(id, text, model, initialPrompt, attachments, thinking, onId, onEvent) {
-  const response = await request('send', { id, text, model, initialPrompt, attachments, thinking });
-  return readStream(response, event => {
-    if (event.type === 'chat') onId(event.id);
-    else onEvent(event);
+  return request('send', { id, text, model, initialPrompt, attachments, thinking }, undefined, {
+    stream: response => readStream(response, event => {
+      if (event.type === 'chat') onId(event.id);
+      else onEvent(event);
+    }),
   });
 }
 

@@ -8,6 +8,7 @@ import { openPreferences } from './preferences.js';
 import { openDatabase } from './database.js';
 import { createPrompts, validPrompt } from './prompts.js';
 import { createUploads } from './uploads.js';
+import { diagnostics } from './diagnostics.js';
 import { createVoice } from './voice.js';
 import { createAccess } from './access.js';
 import { body, json } from './http.js';
@@ -71,7 +72,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     }, 300_000).unref());
   }
 
-  async function route(req, res) {
+  async function route(req, res, trace) {
     if (!allowedRequest(req)) {
       return json(res, 403, { code: 'FORBIDDEN' });
     }
@@ -83,6 +84,8 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       }
     }
     if (await access.handle(req, res, pathname)) return;
+    trace?.authorized();
+    if (req.method === 'POST' && pathname === '/api/diagnostics') return log.receive(req, res);
     if (req.method === 'GET' && !pathname.startsWith('/api/')) return serveFile(pathname, res);
     if (req.method === 'POST' && pathname === '/api/upload') return uploads.upload(req, res, searchParams);
     if (req.method === 'GET' && pathname === '/api/preview') return uploads.preview(res, searchParams.get('token'));
@@ -165,14 +168,17 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
-    route(req, res).catch(err => {
+    const trace = log.track(req, res);
+    route(req, res, trace).catch(err => {
       const code = err instanceof ChatError ? err.code : 'SERVER_ERROR';
+      trace?.failed(err, code);
       if (res.destroyed) return;
       if (res.headersSent) res.end(JSON.stringify({ type: 'error', code }) + '\n');
       else json(res, statusCodes[code] || 500, { code });
     });
   });
   const database = await openDatabase(dataDir);
+  const log = await diagnostics(dataDir);
   let access, voice, prompts, preferences, uploads;
   try {
     preferences = await openPreferences(dataDir, database);

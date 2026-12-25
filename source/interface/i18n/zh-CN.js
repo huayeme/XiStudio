@@ -105,6 +105,7 @@ export default {
     failed: (path, reason) => `无法初始化数据库 ${path}：${reason}`,
   },
   server: {
+    logFailed: '诊断日志写入失败',
     alreadyRunning: root => `该目录已有 XiStudio 实例正在运行：${root}`,
     lockFailed: (path, code) => `无法获取实例锁：${path}（${code}）`,
     invalidDirectory: '工作区必须是目录',

@@ -156,7 +156,7 @@ export function createSettings({
   }
   async function loadCatalog() {
     try {
-      applyCatalog(await catalog());
+      await catalog(applyCatalog);
     } catch {
       catalogState = 'error';
       syncModel();

@@ -1,4 +1,4 @@
-import { readSession } from './session.js';
+import { readSession, traceStartup } from './session.js';
 import { i18n } from '../interface/i18n/index.js';
 
 const root = document.documentElement;
@@ -41,6 +41,7 @@ async function start() {
   const layout = phone ? await import('./mobile/mobile.js') : await import('./desktop/desktop.js');
   const { mountApp } = await import('./app.js');
   mountApp(app, layout, compact, preferences);
+  document.fonts.ready.then(() => traceStartup());
 }
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
-start().catch(() => showRetry(app));
+start().catch(() => { traceStartup(true); showRetry(app); });

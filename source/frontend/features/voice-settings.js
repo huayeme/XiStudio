@@ -1,7 +1,7 @@
 import { i18n } from '../../interface/i18n/index.js';
 import { createButton, createFormSection, createIconButton, createPasswordInput, createSelect,
   createSettingRow, el, openConfirmDialog, showToast } from '../../interface/components/index.js';
-import { request } from '../session.js';
+import { requestJson } from '../session.js';
 
 const text = i18n.voice;
 
@@ -14,11 +14,11 @@ export function renderVoiceSettings(content) {
   async function refresh(data) {
     service.inert = modes.inert = true;
     try {
-      const response = await request('voice', data, AbortSignal.timeout(15000));
-      const state = await response.json();
-      if (!content.contains(service)) return;
-      saved = state;
-      render(state);
+      await requestJson('voice', data, AbortSignal.timeout(15000), state => {
+        if (!content.contains(service)) return;
+        saved = state;
+        render(state);
+      });
     } catch {
       if (!content.contains(service)) return;
       showToast(data ? i18n.settings.saveFailed : text.loadFailed, 'error');

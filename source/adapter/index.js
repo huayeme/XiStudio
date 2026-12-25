@@ -4,8 +4,8 @@ import { isAbsolute } from 'node:path';
 import * as engine from './pi.js';
 
 export class ChatError extends Error {
-  constructor(code, operation) {
-    super(code);
+  constructor(code, operation, cause) {
+    super(code, { cause });
     this.code = code;
     this.operation = operation;
   }
@@ -16,7 +16,7 @@ async function invoke(operation, action) {
   catch (error) {
     if (error instanceof engine.InvalidThinkingLevel) throw new ChatError('INVALID_INPUT', operation);
     if (error instanceof engine.ProviderAuthError) throw new ChatError('PROVIDER_AUTH', operation);
-    throw new ChatError(operation === 'send' ? 'SEND_FAILED' : 'ENGINE_FAILED', operation);
+    throw new ChatError(operation === 'send' ? 'SEND_FAILED' : 'ENGINE_FAILED', operation, error);
   }
 }
 

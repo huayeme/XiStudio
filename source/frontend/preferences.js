@@ -1,4 +1,4 @@
-import { request } from './session.js';
+import { request, requestJson } from './session.js';
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 
@@ -7,8 +7,7 @@ export function applyTheme(theme) {
 }
 
 export async function loadPreferences() {
-  const response = await request('settings', undefined, AbortSignal.timeout(15000));
-  const { profile, appearance, avatar } = await response.json();
+  const { profile, appearance, avatar } = await requestJson('settings', undefined, AbortSignal.timeout(15000));
   const saved = structuredClone({ profile, appearance });
   const writes = new Map();
   applyTheme(appearance.theme);
@@ -36,8 +35,8 @@ export async function loadPreferences() {
   }
 
   async function setAvatar(value) {
-    const result = await request('avatar', { avatar: value }, AbortSignal.timeout(30000));
-    profile.avatar = (await result.json()).avatar;
+    const result = await requestJson('avatar', { avatar: value }, AbortSignal.timeout(30000));
+    profile.avatar = result.avatar;
   }
   profile.avatar = avatar;
   return { profile, appearance, update, setAvatar };
