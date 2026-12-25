@@ -1,10 +1,11 @@
+import { control } from './call-ui.js';
 import { createButton, el } from '../../interface/components/index.js';
 import { i18n } from '../../interface/i18n/index.js';
 import { requestJson } from '../session.js';
 
 const text = i18n.liveCall;
 
-function delegation(agent, actions, send, signal) {
+function delegation(agent, actions, send, signal, restore) {
   const form = el('div', 'xs-live-task');
   const hint = el('span', 't-caption', text.task);
   const input = el('textarea', 'ui-textarea');
@@ -49,35 +50,39 @@ function delegation(agent, actions, send, signal) {
     pending = id;
     hint.textContent = text.task;
     input.value = transcript;
+    restore();
     form.hidden = false;
   };
 }
 
-export async function startLive({ pc, channel, signal, sample, payload, agent, actions, status, speaker, track,
+export async function startLive({ pc, channel, signal, sample, payload, agent, actions, status, speaker, track, mode, captions, restore,
   update, connected, end, close, setHangup, setMute }) {
   const video = sample ? null : pc.addTransceiver('video', { direction: 'sendonly' });
   const preview = el('video', 'xs-live-camera');
   preview.muted = preview.autoplay = preview.playsInline = true;
-  const camera = createButton(text.camera, { onClick: toggle });
-  actions.prepend(camera);
+  const camera = control('video', text.camera, toggle);
+  captions.before(camera);
   actions.before(preview);
   camera.hidden = preview.hidden = true;
-  let cameraTrack, started = false, closing = false, timer, sequence = 0;
+  let speechTimer, cameraTrack, started = false, closing = false, timer, sequence = 0;
   const lines = new Map();
   function send(type, payload = {}) {
     if (!signal.aborted && !closing && channel.readyState === 'open') {
       channel.send(JSON.stringify({ type, event_id: crypto.randomUUID(), ...payload }));
     }
   }
-  const delegate = sample ? null : delegation(agent, actions, send, signal);
+  const delegate = sample ? null : delegation(agent, actions, send, signal, restore);
   function release() {
     cameraTrack?.stop();
     cameraTrack = null;
     preview.srcObject = null;
     preview.hidden = true;
-    camera.querySelector('span').textContent = text.camera;
+    mode.textContent = i18n.call.title;
+    camera.ariaPressed = 'false';
+    camera.lastChild.textContent = text.camera;
   }
   async function toggle() {
+    clearTimeout(speechTimer);
     camera.disabled = true;
     status.textContent = text.connected;
     try {
@@ -97,7 +102,9 @@ export async function startLive({ pc, channel, signal, sample, payload, agent, a
       input.onended = () => { if (cameraTrack === input) void toggle(); };
       preview.srcObject = media;
       preview.hidden = false;
-      camera.querySelector('span').textContent = text.stopCamera;
+      mode.textContent = i18n.call.video;
+      camera.ariaPressed = 'true';
+      camera.lastChild.textContent = text.stopCamera;
       send('session.thinking.append', { delegation_id: null, content: text.cameraOn });
     } catch { release(); if (!closing && !signal.aborted) status.textContent = text.cameraError; }
     finally { camera.disabled = false; }
@@ -107,6 +114,7 @@ export async function startLive({ pc, channel, signal, sample, payload, agent, a
     if (!started || channel.readyState !== 'open') return sample ? close() : end(i18n.call.ended);
     send('session.close');
     closing = true;
+    clearTimeout(speechTimer);
     track?.stop();
     release();
     speaker.pause();
@@ -118,6 +126,7 @@ export async function startLive({ pc, channel, signal, sample, payload, agent, a
   signal.addEventListener('abort', () => {
     if (started && !closing && channel.readyState === 'open') channel.send(JSON.stringify({ type: 'session.close' }));
     clearTimeout(timer);
+    clearTimeout(speechTimer);
     actions.inert = camera.disabled = false;
     camera.hidden = true;
     release();
@@ -150,6 +159,9 @@ export async function startLive({ pc, channel, signal, sample, payload, agent, a
     }
     const user = type === 'session.input_transcript.delta';
     if ((!user && type !== 'session.output_transcript.delta') || !event.delta) return;
+    clearTimeout(speechTimer);
+    status.textContent = user ? i18n.call.listening : i18n.call.replying;
+    speechTimer = setTimeout(() => { status.textContent = text.connected; }, 1600);
     let line = lines.get(user);
     if (!line || event.start_ms - line.end > 1200) {
       line = { id: `live-${++sequence}`, content: '' };

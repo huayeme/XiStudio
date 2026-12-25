@@ -527,26 +527,3 @@ html[data-verifying] body > :not(.xs-session-shield) { visibility: hidden; }
   .xs-voice-mode { padding-right: var(--sp-3); padding-left: 36px; }
   .xs-voice-choose::before { left: 10px; }
 }
-
-.xs-call {
-  margin: auto;
-  width: min(28rem, 92vw);
-  max-height: 86dvh;
-  padding: 1.25rem;
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  color: var(--fg);
-  background: var(--bg-panel);
-}
-.xs-call::backdrop { background: rgba(0,0,0,.35); }
-.xs-call > div { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; justify-content: flex-end; }
-.xs-call > div strong { margin-right: auto; }
-.xs-call > p { margin: 1rem 0; color: var(--fg-muted); }
-.xs-call > section { overflow: auto; max-height: 40dvh; overscroll-behavior: contain; overflow-wrap: anywhere; }
-.xs-call > section p { margin: 0 0 1rem; }
-.xs-call > section strong { margin-right: .6rem; }
-.xs-call > .xs-live-camera { width: 100%; max-height: 22dvh; object-fit: contain; margin-bottom: var(--sp-2); }
-.xs-call:has(.xs-live-camera:not([hidden]), .xs-live-task:not([hidden])) > section { max-height: 22dvh; }
-.xs-call > .xs-live-task { margin-bottom: var(--sp-3); }
-.xs-live-task > :is(span, textarea) { width: 100%; }
-.xs-live-task textarea { min-height: 3rem; max-height: 12dvh; }

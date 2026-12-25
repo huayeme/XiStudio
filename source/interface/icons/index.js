@@ -30,6 +30,8 @@ export const ICONS = Object.freeze({
   paperclip: svg('<path d="M16.25 9.25 9.8 15.7a3.85 3.85 0 0 1-5.45-5.45l6.6-6.6a2.5 2.5 0 0 1 3.54 3.54l-6.25 6.25a1.15 1.15 0 0 1-1.63-1.63l5.15-5.15"/>'),
   image: svg('<rect x="2.75" y="3.5" width="14.5" height="13" rx="3"/><circle cx="7.25" cy="7.75" r="1.15" fill="currentColor" stroke="none"/><path d="M3.5 14.5c2.2-2.5 4.1-3.5 5.75-2.1 1.25 1.05 1.95 1.05 3.1-.35 1.1-1.3 2.25-1.35 4.4 1.35"/>'),
   phone: svg('<path d="M4 2.5h2.6l1.5 4.1-2 1.8a12 12 0 0 0 5.5 5.5l1.8-2 4.1 1.5V16a1.5 1.5 0 0 1-1.6 1.5A14.5 14.5 0 0 1 2.5 4.1 1.5 1.5 0 0 1 4 2.5Z"/>'),
+  video: svg('<rect x="1.8" y="4.5" width="11.5" height="11" rx="2.5"/><path d="M13.3 8.3 18 5.5v9l-4.7-2.8"/>'),
+  captions: svg('<rect x="1.8" y="3.5" width="16.4" height="13" rx="3"/><path d="M5.3 8.3h3m3.4 0h3M5.3 12h6m3 0h.4"/>'),
   mic: svg('<rect x="7" y="2.75" width="6" height="8.25" rx="3"/><path d="M4.25 9.75a5.75 5.75 0 0 0 11.5 0"/><line x1="10" y1="15.5" x2="10" y2="17.25"/><line x1="7.25" y1="17.25" x2="12.75" y2="17.25"/>'),
   globe: svg('<circle cx="10" cy="10" r="7"/><ellipse cx="10" cy="10" rx="3.2" ry="7"/><line x1="3" y1="10" x2="17" y2="10"/>'),
   history: svg('<path d="M3.25 10a6.75 6.75 0 1 0 1.45-4.15L3.25 7.35"/><polyline points="3.1 4.1 3.1 7.35 6.35 7.35"/><polyline points="10 6.5 10 10.25 12.6 11.75"/>'),
@@ -105,7 +107,7 @@ export const ICON_GROUPS = Object.freeze([
   },
   {
     label: i18n.icons.chat,
-    icons: ['newChat', 'chat', 'quote', 'fork', 'send', 'stop', 'sparkles', 'brain', 'paperclip', 'image', 'mic', 'globe', 'history', 'pin', 'bookmark', 'star', 'archive', 'share'],
+    icons: ['newChat', 'chat', 'quote', 'fork', 'send', 'stop', 'sparkles', 'brain', 'paperclip', 'image', 'mic', 'video', 'captions', 'globe', 'history', 'pin', 'bookmark', 'star', 'archive', 'share'],
   },
   {
     label: i18n.icons.editing,

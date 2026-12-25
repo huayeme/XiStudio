@@ -1,6 +1,7 @@
 import { startLive } from './live-call.js';
 import { agentCall } from './agent-call.js';
-import { createButton, el } from '../../interface/components/index.js';
+import { control, voiceOrb } from './call-ui.js';
+import { createButton, createIconButton, el } from '../../interface/components/index.js';
 import { i18n } from '../../interface/i18n/index.js';
 import { requestJson } from '../session.js';
 
@@ -18,9 +19,10 @@ function subtitles(container) {
   return ({ type, item_id: id, transcript, delta }) => {
     const user = type === 'input_audio_buffer.committed' || type.startsWith('conversation.item.input_audio_transcription.');
     if (!id || (!user && !type.startsWith('response.output_audio_transcript.'))) return;
-    const follow = container.scrollHeight - container.scrollTop - container.clientHeight < 60;
+    const follow = !container.clientHeight || container.scrollHeight - container.scrollTop - container.clientHeight < 60;
     if (!rows.has(id)) {
       const row = el('p'), content = el('span');
+      row.className = user ? 'user' : 'reply';
       row.append(el('strong', '', user ? text.me : i18n.app.name), content);
       container.append(row);
       rows.set(id, content);
@@ -33,38 +35,73 @@ function subtitles(container) {
 }
 
 export function openCall({ configure, session, sample, state, agent }) {
+  const existing = document.querySelector('.xs-call');
+  if (existing) {
+    existing.querySelector('.xs-call-expand')?.click();
+    return;
+  }
   const isAgent = (sample ?? state?.speech)?.mode === 'agent';
   const isLive = !isAgent && (sample ?? state?.call)?.model === 'gpt-live-1.2';
   const title = isAgent ? i18n.agentCall.agent : isLive ? i18n.liveCall.title : text.title;
   const dialog = el('dialog', 'xs-call');
   dialog.ariaLabel = sample ? text.sample : title;
-  const status = el('span', 't-caption'), clock = el('span', 't-caption');
+  const status = el('span'), clock = el('span', 'xs-call-clock');
   status.setAttribute('role', 'status');
-  const header = el('div'), actions = el('div'), history = el('section', 't-body');
+  const header = el('header'), actions = el('footer'), history = el('section', 'xs-call-history');
+  const center = el('div', 'xs-call-center'), activity = el('div', 'xs-call-status');
+  const bars = el('div', 'xs-call-wave');
+  for (let i = 0; i < 6; i++) bars.append(el('i'));
+  activity.append(bars, status);
+  center.append(voiceOrb(), activity);
+  const heading = el('div');
+  const mode = el('span', 'xs-call-mode', text.title);
+  const meta = el('div', 'xs-call-meta');
+  meta.append(mode, clock);
+  heading.append(el('strong', '', isLive && !sample ? text.live : dialog.ariaLabel), meta);
   const speaker = el('audio');
   const controller = new AbortController();
   const { signal } = controller;
   const update = subtitles(history);
+  const activityChange = new MutationObserver(() => {
+    center.classList.toggle('speaking', [text.listening, text.replying].includes(status.textContent));
+  });
+  activityChange.observe(status, { childList: true });
+  signal.addEventListener('abort', () => activityChange.disconnect(), { once: true });
   let pc, track, timeout, disconnected, ticker, onMute, hangup;
   const start = createButton(text.start, { variant: 'primary', onClick: connect });
   const setup = createButton(text.configure, { onClick() { close(); configure(); } });
-  const mute = createButton(text.mute, { onClick() {
+  const mute = control('mic', text.mute, () => {
     track.enabled = !track.enabled;
     onMute?.();
-    mute.querySelector('span').textContent = track.enabled ? text.mute : text.unmute;
-    mute.setAttribute('aria-pressed', String(!track.enabled));
-  } });
-  const interrupt = createButton(i18n.agentCall.interrupt);
-  interrupt.hidden = true;
+    mute.lastChild.textContent = track.enabled ? text.mute : text.unmute;
+    mute.ariaPressed = String(!track.enabled);
+  });
+  const captions = control('captions', text.captions, () => {
+    history.hidden = !history.hidden;
+    captions.ariaPressed = String(!history.hidden);
+    if (!history.hidden) history.scrollTop = history.scrollHeight;
+  });
+  captions.ariaPressed = 'true';
+  const interrupt = control('stop', i18n.agentCall.interrupt);
   const play = createButton(text.play, { onClick: playAudio });
-  const stop = createButton(sample ? text.stopSample : text.hangup, { variant: 'danger', onClick: () => hangup ? hangup() : sample ? close() : end(text.ended) });
+  const stop = control('phone', sample ? text.stopSample : text.hangup, () => hangup ? hangup() : sample ? close() : end(text.ended));
+  stop.classList.add('xs-call-stop');
   const dismiss = createButton(text.close, { onClick: close });
+  const fold = createIconButton('chevronDown', { label: text.minimize, onClick: minimize });
+  const info = createIconButton('moreHorizontal', { label: text.details, onClick() {
+    notice.hidden = !notice.hidden;
+    info.ariaExpanded = String(!notice.hidden);
+  } });
+  const expand = createIconButton('expand', { label: text.expand, onClick: restore });
+  expand.classList.add('xs-call-expand');
+  expand.hidden = fold.hidden = info.hidden = captions.hidden = interrupt.hidden = true;
   setup.hidden = mute.hidden = stop.hidden = play.hidden = true;
-  header.append(el('strong', '', dialog.ariaLabel), status, clock);
-  actions.append(play, mute, interrupt, stop, dismiss, start, setup);
+  header.append(fold, expand, heading, info);
+  actions.append(mute, interrupt, captions, stop, dismiss, start, setup);
   const note = sample ? `${sample.model} · ${i18n.speech.presets[sample.provider]?.[sample.voice] ?? sample.voice}` : isAgent ?
     i18n.agentCall.note(voice.names[state.provider], voice.names[state.speech.provider]) : isLive ? i18n.liveCall.note : text.note;
-  dialog.append(header, el('p', 't-caption', note), history, speaker, actions);
+  const notice = el('p', 'xs-call-note', note);
+  dialog.append(header, center, notice, history, speaker, play, actions);
   document.body.append(dialog);
   dialog.oncancel = event => { event.preventDefault(); if (hangup && !signal.aborted) hangup(); else close(); };
   window.addEventListener('pagehide', close, { signal });
@@ -73,9 +110,29 @@ export function openCall({ configure, session, sample, state, agent }) {
   dialog.showModal();
   if (sample) connect();
 
+  function minimize() {
+    notice.hidden = true;
+    info.ariaExpanded = 'false';
+    dialog.close();
+    dialog.classList.add('compact');
+    expand.hidden = false;
+    dialog.show();
+  }
+  function restore() {
+    if (expand.hidden) return;
+    dialog.close();
+    dialog.classList.remove('compact');
+    expand.hidden = true;
+    dialog.showModal();
+    history.scrollTop = history.scrollHeight;
+  }
   function end(message) {
     if (signal.aborted) return;
+    restore();
     controller.abort();
+    dialog.classList.remove('active');
+    dialog.classList.add('ended');
+    notice.hidden = fold.hidden = info.hidden = captions.hidden = interrupt.hidden = true;
     clearTimeout(timeout);
     clearTimeout(disconnected);
     clearInterval(ticker);
@@ -99,7 +156,8 @@ export function openCall({ configure, session, sample, state, agent }) {
   function connected() {
     clearTimeout(timeout);
     status.textContent = text.ready;
-    mute.hidden = false;
+    dialog.classList.add('active');
+    fold.hidden = info.hidden = captions.hidden = mute.hidden = false;
     const begin = performance.now();
     const tick = () => {
       const seconds = Math.floor((performance.now() - begin) / 1000);
@@ -122,6 +180,7 @@ export function openCall({ configure, session, sample, state, agent }) {
     if ((!sample && !navigator.mediaDevices?.getUserMedia) ||
         (isAgent ? !window.AudioContext || (!sample && !window.AudioWorkletNode) : !window.RTCPeerConnection)) return end(voice.unsupported);
     start.hidden = dismiss.hidden = true;
+    notice.hidden = !sample;
     stop.hidden = false;
     status.textContent = text.connecting;
     timeout = setTimeout(() => end(text.timeout), 30000);
@@ -166,7 +225,7 @@ export function openCall({ configure, session, sample, state, agent }) {
       channel.addEventListener('error', fail, { signal });
       const payload = { model: (sample ?? state.call).model, ...(sample ? { sample: true } : { id: session.id ?? null }) };
       if (isLive) {
-        await startLive({ pc, channel, signal, sample, payload, agent, actions, status, speaker, track,
+        await startLive({ pc, channel, signal, sample, payload, agent, actions, status, speaker, track, mode, captions, restore,
           update, connected, end, close, setHangup(fn) { hangup = fn; }, setMute(fn) { onMute = fn; } });
         return;
       }
