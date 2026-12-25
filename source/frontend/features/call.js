@@ -1,3 +1,4 @@
+import { startLive } from './live-call.js';
 import { agentCall } from './agent-call.js';
 import { createButton, el } from '../../interface/components/index.js';
 import { i18n } from '../../interface/i18n/index.js';
@@ -33,7 +34,8 @@ function subtitles(container) {
 
 export function openCall({ configure, session, sample, state, agent }) {
   const isAgent = (sample ?? state?.speech)?.mode === 'agent';
-  const title = isAgent ? i18n.agentCall.agent : text.title;
+  const isLive = !isAgent && (sample ?? state?.call)?.model === 'gpt-live-1.2';
+  const title = isAgent ? i18n.agentCall.agent : isLive ? i18n.liveCall.title : text.title;
   const dialog = el('dialog', 'xs-call');
   dialog.ariaLabel = sample ? text.sample : title;
   const status = el('span', 't-caption'), clock = el('span', 't-caption');
@@ -43,7 +45,7 @@ export function openCall({ configure, session, sample, state, agent }) {
   const controller = new AbortController();
   const { signal } = controller;
   const update = subtitles(history);
-  let pc, track, timeout, disconnected, ticker, onMute;
+  let pc, track, timeout, disconnected, ticker, onMute, hangup;
   const start = createButton(text.start, { variant: 'primary', onClick: connect });
   const setup = createButton(text.configure, { onClick() { close(); configure(); } });
   const mute = createButton(text.mute, { onClick() {
@@ -55,16 +57,16 @@ export function openCall({ configure, session, sample, state, agent }) {
   const interrupt = createButton(i18n.agentCall.interrupt);
   interrupt.hidden = true;
   const play = createButton(text.play, { onClick: playAudio });
-  const stop = createButton(sample ? text.stopSample : text.hangup, { variant: 'danger', onClick: sample ? close : () => end(text.ended) });
+  const stop = createButton(sample ? text.stopSample : text.hangup, { variant: 'danger', onClick: () => hangup ? hangup() : sample ? close() : end(text.ended) });
   const dismiss = createButton(text.close, { onClick: close });
   setup.hidden = mute.hidden = stop.hidden = play.hidden = true;
   header.append(el('strong', '', dialog.ariaLabel), status, clock);
   actions.append(play, mute, interrupt, stop, dismiss, start, setup);
   const note = sample ? `${sample.model} · ${i18n.speech.presets[sample.provider]?.[sample.voice] ?? sample.voice}` : isAgent ?
-    i18n.agentCall.note(voice.names[state.provider], voice.names[state.speech.provider]) : text.note;
+    i18n.agentCall.note(voice.names[state.provider], voice.names[state.speech.provider]) : isLive ? i18n.liveCall.note : text.note;
   dialog.append(header, el('p', 't-caption', note), history, speaker, actions);
   document.body.append(dialog);
-  dialog.oncancel = event => { event.preventDefault(); close(); };
+  dialog.oncancel = event => { event.preventDefault(); if (hangup && !signal.aborted) hangup(); else close(); };
   window.addEventListener('pagehide', close, { signal });
   window.addEventListener('xs-lock', close, { signal });
   dialog.onkeydown = event => { if (event.key === 'Escape') event.stopPropagation(); };
@@ -140,7 +142,7 @@ export function openCall({ configure, session, sample, state, agent }) {
     }
     try {
       pc = new RTCPeerConnection();
-      if (sample) pc.addTransceiver('audio', { direction: 'recvonly' });
+      if (sample) pc.addTransceiver('audio', { direction: isLive ? 'sendrecv' : 'recvonly' });
       else {
         const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
         track = media.getAudioTracks()[0];
@@ -160,9 +162,14 @@ export function openCall({ configure, session, sample, state, agent }) {
         if (pc.connectionState === 'disconnected') disconnected = setTimeout(fail, 8000);
       }, { signal });
       const channel = pc.createDataChannel('oai-events');
-      channel.addEventListener('message', receive, { signal });
       channel.addEventListener('close', fail, { signal });
       channel.addEventListener('error', fail, { signal });
+      if (isLive) {
+        await startLive({ pc, channel, signal, sample, session, agent, actions, status, speaker, track,
+          update, connected, end, close, setHangup(fn) { hangup = fn; }, setMute(fn) { onMute = fn; } });
+        return;
+      }
+      channel.addEventListener('message', receive, { signal });
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       const { token, history } = await requestJson('voice-call', sample ? { sample: true } : { id: session.id ?? null }, signal);
@@ -188,7 +195,7 @@ export function openCall({ configure, session, sample, state, agent }) {
     } catch (error) {
       if (signal.aborted) return;
       setup.hidden = !configure || error.message !== 'CALL_KEY';
-      const errors = { CALL_KEY: text.missing, CALL_AUTH: voice.invalidKey, CALL_QUOTA: voice.quota };
+      const errors = { LIVE_ACCESS: i18n.liveCall.access, CALL_CHANGED: i18n.agentCall.changed, CALL_KEY: text.missing, CALL_AUTH: voice.invalidKey, CALL_QUOTA: voice.quota };
       end(!sample && !track ? voice.microphone : errors[error.message] || text.failed);
     }
   }

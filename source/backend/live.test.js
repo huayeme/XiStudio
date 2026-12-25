@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { signedIn } from '../../tests/access.js';
+import { setupModel } from '../../tests/model.js';
+import { createLiveSession, liveModel } from '../adapter/live.js';
+
+const offer = 'v=0\r\ns=offer\r\n';
+const answer = 'v=0\r\ns=answer\r\n';
+const result = () => Response.json({ session: { id: 'private' }, transport: { type: 'webrtc', sdp: answer } }, { status: 201 });
+
+test('Live WebRTC: separate model settings, scoped history and credential isolation', { timeout: 30000 }, async t => {
+  const { root, cwd } = await setupModel(t);
+  const request = await signedIn(t, { defaultWorkspace: cwd, dataDir: root });
+  const save = call => request('/api/voice', { call });
+  const create = input => request('/api/voice-call', input);
+  await request('/api/voice', { provider: 'openai', key: 'private-key' });
+  await save({ voice: 'cedar' });
+  assert.equal((await create({ id: null, sdp: offer })).status, 409);
+  const state = await (await save({ model: liveModel })).json();
+  assert.equal(state.call.voice, 'bailin');
+  assert.equal(state.call.eagerness, 'medium');
+  assert.equal((await save({ voice: 'cedar' })).status, 400);
+  assert.equal((await save({ eagerness: 'impossible' })).status, 400);
+  await save({ eagerness: 'low', voice: 'tanyang' });
+  assert.equal((await create({ id: null })).status, 409);
+  assert.equal((await create({ id: null, sdp: 'invalid' })).status, 400);
+  assert.equal((await create({ sample: true, id: null, sdp: offer })).status, 400);
+  const sent = await request('/api/send', { id: null, text: 'test-question', initialPrompt: { enabled: true, body: 'session-rule' } });
+  const { id } = JSON.parse((await sent.text()).split('\n')[0]);
+  const calls = [];
+  const upstream = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://api.openai.com/v1/live/sessions');
+    assert.equal(options.headers.Authorization, 'Bearer private-key');
+    const { session, transport } = JSON.parse(options.body);
+    assert.deepEqual(transport, { type: 'webrtc', sdp: offer });
+    calls.push(session);
+    return result();
+  });
+  const connected = await create({ id, sdp: offer });
+  assert.equal(connected.status, 200);
+  assert.equal(connected.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await connected.json(), { sdp: answer, partial: false });
+  const [session] = calls;
+  assert.equal(session.model, liveModel);
+  assert.equal(session.audio.output.voice, 'tanyang');
+  assert.equal(session.speech_eagerness, 'low');
+  assert.equal(session.store, false);
+  assert.match(session.instructions, /session-rule/);
+  assert.equal(session.input[0].content[0].text, 'test-question');
+  assert.equal(session.input.at(-1).content[0].type, 'output_text');
+  assert.equal((await create({ sample: true, sdp: offer })).status, 200);
+  assert.deepEqual(calls[1].input.map(item => item.role), ['developer']);
+  assert.doesNotMatch(JSON.stringify(calls[1]), /test-question|session-rule/);
+  upstream.mock.mockImplementation(async () => Response.json({ error: { code: 'model_not_found' } }, { status: 404 }));
+  assert.deepEqual(await (await create({ id: null, sdp: offer })).json(), { code: 'LIVE_ACCESS' });
+  upstream.mock.restore();
+  const reverted = await (await save({ model: 'gpt-realtime-2.1' })).json();
+  assert.equal(reverted.call.voice, 'cedar');
+  assert.equal((await save({ eagerness: 'high' })).status, 400);
+  const restored = await (await save({ model: liveModel })).json();
+  assert.equal(restored.call.voice, 'tanyang');
+  assert.equal(restored.call.eagerness, 'low');
+});
+
+test('Live limits startup history by role and retains recent text when the provider rejects oversized input', async t => {
+  const history = Array.from({ length: 130 }, (_, i) => ({ role: 'user', text: `${i}` }));
+  history[129].text = '测试'.repeat(8000) + 'END';
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    calls.push(JSON.parse(options.body).session.input);
+    if (calls.length === 1) return Response.json({ error: { param: 'session.input', message: 'too many tokens' } }, { status: 400 });
+    return result();
+  });
+  const response = await createLiveSession('test', { voice: 'bailin', eagerness: 'medium' }, offer, {}, history, AbortSignal.timeout(3000));
+  assert.equal(response.partial, true);
+  assert.equal(calls[0].length, 128);
+  assert.equal(calls[1].length, 1);
+  const tail = calls[1][0].content[0].text;
+  assert.ok(tail.endsWith('END') && tail.isWellFormed() && Buffer.byteLength(tail) <= 8000);
+});

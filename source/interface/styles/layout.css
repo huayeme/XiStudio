@@ -545,3 +545,8 @@ html[data-verifying] body > :not(.xs-session-shield) { visibility: hidden; }
 .xs-call > section { overflow: auto; max-height: 40dvh; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .xs-call > section p { margin: 0 0 1rem; }
 .xs-call > section strong { margin-right: .6rem; }
+.xs-call > .xs-live-camera { width: 100%; max-height: 22dvh; object-fit: contain; margin-bottom: var(--sp-2); }
+.xs-call:has(.xs-live-camera:not([hidden]), .xs-live-task:not([hidden])) > section { max-height: 22dvh; }
+.xs-call > .xs-live-task { margin-bottom: var(--sp-3); }
+.xs-live-task > :is(span, textarea) { width: 100%; }
+.xs-live-task textarea { min-height: 3rem; max-height: 12dvh; }

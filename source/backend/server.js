@@ -66,13 +66,15 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     if (pathname === '/api/prompt') return prompts.handle(req, res, searchParams);
     if (req.method === 'POST' && pathname === '/api/voice-call') {
       const data = await body(req);
-      if (data?.sample === true && Object.keys(data).length === 1) return voice.call(res, null);
-      if (!data || Object.keys(data).length !== 1) return json(res, 400, { code: 'INVALID_INPUT' });
+      const sdp = data?.sdp;
+      if (!data || (sdp !== undefined && (typeof sdp !== 'string' || !sdp.startsWith('v=0') || sdp.length > 65536)) ||
+          Object.keys(data).length !== (sdp ? 2 : 1)) return json(res, 400, { code: 'INVALID_INPUT' });
+      if (data.sample === true) return voice.call(res, null, [], sdp);
       const { id } = data;
       if (id !== null && (typeof id !== 'string' || !id)) return json(res, 400, { code: 'INVALID_INPUT' });
       const chat = id ? await openChat(workspace, id) : null;
       try {
-        return voice.call(res, prompts.forCall(id), chat?.history() ?? []);
+        return voice.call(res, prompts.forCall(id), chat?.history() ?? [], sdp);
       } finally { if (chat) releaseLater(chat); }
     }
     if (req.method === 'POST' && pathname === '/api/speech') return voice.speak(req, res);

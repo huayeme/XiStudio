@@ -1,3 +1,4 @@
+import { createLiveSession, liveModel, liveVoices, eagernessLevels } from '../adapter/live.js';
 import { WebSocketServer, WebSocket } from 'ws';
 import { i18n } from '../interface/i18n/index.js';
 import { speechModels, callModels, callVoices, callToken, providers, recognize } from '../adapter/voice.js';
@@ -17,6 +18,17 @@ export function createVoice(db) {
   db.prepare('INSERT OR IGNORE INTO voice_call VALUES(1,?,?)').run(callModels[0], callVoices[0]);
   const readCall = db.prepare('SELECT model, voice FROM voice_call WHERE id=1');
   const writeCall = db.prepare('UPDATE voice_call SET model=coalesce(?,model), voice=coalesce(?,voice) WHERE id=1');
+  db.exec(`CREATE TABLE IF NOT EXISTS live_call (
+    id INTEGER PRIMARY KEY CHECK(id=1), voice TEXT NOT NULL, eagerness TEXT NOT NULL
+  ) STRICT`);
+  db.prepare('INSERT OR IGNORE INTO live_call VALUES(1,?,?)').run(liveVoices[0], 'medium');
+  const readLive = db.prepare('SELECT voice, eagerness FROM live_call WHERE id=1');
+  const writeLive = db.prepare('UPDATE live_call SET voice=coalesce(?,voice), eagerness=coalesce(?,eagerness) WHERE id=1');
+  const models = [liveModel, ...callModels];
+  function callConfig() {
+    const { model, voice } = readCall.get();
+    return model === liveModel ? { model, ...readLive.get(), voices: liveVoices, eagernessLevels } : { model, voice, voices: callVoices };
+  }
   const get = db.prepare('SELECT * FROM voice_provider WHERE provider=?');
   const selected = db.prepare('SELECT provider FROM voice_provider WHERE selected=1');
   const clear = db.prepare('UPDATE voice_provider SET selected=0 WHERE selected=1');
@@ -33,7 +45,7 @@ export function createVoice(db) {
     const { provider, mode, file, live, api_key } = current();
     return { provider, mode, file, live, configured: !!api_key, providers,
       speech: speech.view(),
-      call: { ...readCall.get(), models: callModels, voices: callVoices, configured: !!current('openai').api_key } };
+      call: { ...callConfig(), models, configured: !!current('openai').api_key } };
   }
   async function settings(req, res) {
     if (req.method === 'GET') return json(res, 200, view());
@@ -45,12 +57,18 @@ export function createVoice(db) {
       return json(res, 200, view());
     }
     if (data?.call) {
-      const { model, voice } = data.call;
-      if (Object.keys(data).length !== 1 || (!model && !voice) ||
-          Object.keys(data.call).some(k => !['model', 'voice'].includes(k)) ||
-          (model !== undefined && !callModels.includes(model)) ||
-          (voice !== undefined && !callVoices.includes(voice))) return invalid();
-      writeCall.run(model ?? null, voice ?? null);
+      const { model = readCall.get().model, voice, eagerness } = data.call;
+      const live = model === liveModel;
+      if (Object.keys(data).length !== 1 || !Object.keys(data.call).length || !models.includes(model) ||
+          Object.keys(data.call).some(k => !['model', 'voice', 'eagerness'].includes(k)) ||
+          (voice !== undefined && !(live ? liveVoices : callVoices).includes(voice)) ||
+          (eagerness !== undefined && (!live || !eagernessLevels.includes(eagerness)))) return invalid();
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        writeCall.run(model, live ? null : voice ?? null);
+        if (live) writeLive.run(voice ?? null, eagerness ?? null);
+        db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
       return json(res, 200, view());
     }
     if (!data || typeof data.provider !== 'string') return invalid();
@@ -101,19 +119,31 @@ export function createVoice(db) {
       sockets.close();
     });
   }
-  async function call(res, context, messages = []) {
+  async function call(res, context, messages = [], sdp) {
     res.setHeader('Cache-Control', 'no-store');
     const key = current('openai').api_key;
     if (!key) return json(res, 400, { code: 'CALL_KEY' });
     try {
-      const instructions = context ? [i18n.call.instructions, context.system, context.project, context.session]
-        .filter(Boolean).join('\n\n') : i18n.call.samplePrompt;
-      const token = await callToken(key, { ...readCall.get(), instructions, sample: !context });
+      const config = callConfig();
       const history = messages.filter(({ role, text }) => (role === 'user' || role === 'assistant') && text)
         .map(({ role, text }) => ({ role, text }));
+      if ((config.model === liveModel) !== !!sdp) return json(res, 409, { code: 'CALL_CHANGED' });
+      if (sdp) {
+        const controller = new AbortController();
+        res.once('close', () => controller.abort());
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]);
+        const answer = await createLiveSession(key, config, sdp, context, history, signal);
+        if (!res.destroyed) json(res, 200, answer);
+        return;
+      }
+      const instructions = context ? [i18n.call.instructions, context.system, context.project, context.session]
+        .filter(Boolean).join('\n\n') : i18n.call.samplePrompt;
+      const token = await callToken(key, { ...config, instructions, sample: !context });
       return json(res, 200, { token, history });
     } catch (error) {
-      const code = [401, 403].includes(error.statusCode) ? 'CALL_AUTH' :
+      if (res.destroyed) return;
+      const code = sdp && ([403, 404].includes(error.statusCode) || error.code === 'model_not_found') ? 'LIVE_ACCESS' :
+        [401, 403].includes(error.statusCode) ? 'CALL_AUTH' :
         error.statusCode === 429 ? 'CALL_QUOTA' : 'CALL_FAILED';
       return json(res, 502, { code });
     }

@@ -111,8 +111,12 @@ export function renderVoiceSettings(content) {
     listen.disabled = !(agent ? speech : call).configured;
     listen.onclick = () => openCall({ sample: agent ? speech : call });
     if (!agent) {
-      calls.append(setting('call', 'model', labels.model, call.models, {}, true), setting('call', 'voice', labels.voice, call.voices),
-        el('p', 'ui-section-sub t-caption', call.configured ? labels.sampleInfo : labels.missing));
+      const live = call.eagernessLevels;
+      if (provider !== 'openai') calls.append(keyField('openai', call.configured));
+      calls.append(setting('call', 'model', labels.model, call.models, {}, true),
+        setting('call', 'voice', labels.voice, call.voices, live ? i18n.liveCall : {}));
+      if (live) calls.append(setting('call', 'eagerness', i18n.liveCall.eagerness, live, i18n.liveCall));
+      calls.append(el('p', 'ui-section-sub t-caption', !call.configured ? labels.missing : live ? i18n.liveCall.info : labels.sampleInfo));
       return;
     }
     calls.append(setting('speech', 'provider', strings.provider, Object.keys(speech.models), text.names));
