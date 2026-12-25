@@ -36,11 +36,17 @@ export async function loadPreferences() {
     return task;
   }
 
+  function applyAvatar(version) {
+    profile.avatar = version && `../api/avatar?v=${version}`;
+    // Start the image request before the layout and app modules load.
+    if (profile.avatar) new Image().src = profile.avatar;
+  }
+
   async function setAvatar(value) {
     const result = await requestJson('avatar', { avatar: value }, AbortSignal.timeout(30000));
-    profile.avatar = result.avatar;
+    applyAvatar(result.avatar);
   }
-  profile.avatar = avatar;
+  applyAvatar(avatar);
   return { profile, appearance, update, setAvatar };
 }
 

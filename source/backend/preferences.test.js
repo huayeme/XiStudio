@@ -73,7 +73,16 @@ test(fixture.avatars, async t => {
     'UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoEAAQAAUAmJaACdLoB+AADsAD+82mX/mwIGaH0wf+mkeNI8aR8poAA']) {
     const result = await (await request('/api/avatar', { avatar })).json();
     assert.notEqual(version, result.avatar);
+    if (version) {
+      const obsolete = await request('/api/avatar?v=' + version);
+      assert.equal(obsolete.status, 404);
+      assert.equal(obsolete.headers.get('cache-control'), 'no-store');
+    }
     version = result.avatar;
+    const cached = await request('/api/avatar?v=' + version);
+    assert.equal(cached.headers.get('cache-control'), 'private, max-age=31536000, immutable');
+    assert.equal(cached.headers.get('vary'), 'Cookie');
+    assert.equal(Buffer.from(await cached.arrayBuffer()).toString('base64'), avatar);
     assert.equal((await request('/api/avatar', { avatar: avatar.slice(0, 40) })).status, 400);
     assert.deepEqual(await readdir(dir), ['avatar.webp']);
     assert.equal((await readFile(path)).toString('base64'), avatar);
@@ -81,11 +90,13 @@ test(fixture.avatars, async t => {
   const next = await restart();
   assert.equal((await (await next('/api/settings')).json()).avatar, version);
   const image = await next('/api/avatar');
+  assert.equal(image.headers.get('cache-control'), 'no-store');
   assert.equal(image.headers.get('content-type'), 'image/webp');
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), await readFile(path));
   assert.equal((await next('/api/avatar', { avatar: null })).status, 200);
   assert.deepEqual(await readdir(dir), []);
   assert.equal((await next('/api/avatar')).status, 404);
+  assert.equal((await next('/api/avatar?v=' + version)).status, 404);
   assert.equal((await (await next('/api/settings')).json()).avatar, null);
   assert.deepEqual(await (await next('/api/settings')).json(), initial);
 });

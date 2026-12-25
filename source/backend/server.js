@@ -65,7 +65,9 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     if (req.method === 'GET' && pathname === '/api/preview') return uploads.preview(res, searchParams.get('token'));
     if (pathname === '/api/prompt') return prompts.handle(req, res, searchParams);
     if (pathname === '/api/voice') return voice.settings(req, res);
-    if (pathname === '/api/settings' || pathname === '/api/avatar') return preferences(req, res, pathname, searchParams.get('include') === 'voice' ? voice.view : undefined);
+    if (pathname === '/api/settings' || pathname === '/api/avatar') {
+      return preferences(req, res, pathname, searchParams, voice.view);
+    }
     if (req.method === 'GET' && pathname === '/api/models') {
       return catalog.send(req, res);
     }

@@ -519,8 +519,7 @@ export function mountApp(app, layout, compact, preferences) {
   sideAvatar.setAttribute('aria-hidden', 'true');
   const sideUser = el('span', 'xs-side-user');
   function syncProfile(avatar) {
-    const { displayName } = profileState;
-    const customAvatar = profileState.avatar && `../api/avatar?v=${profileState.avatar}`;
+    const { displayName, avatar: customAvatar } = profileState;
     sideUser.title = sideUser.textContent = displayName;
     sideAvatar.textContent = customAvatar ? '' : Array.from(displayName)[0].toUpperCase();
     sideAvatar.classList.toggle('photo', Boolean(customAvatar));

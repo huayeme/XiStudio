@@ -145,11 +145,19 @@ export async function openPreferences(dataDir, database) {
     pending = task.catch(() => {});
     return task;
   }
-  return async (req, res, path, voice) => {
+  return async (req, res, path, searchParams, voice) => {
     const invalid = () => json(res, 400, { code: 'INVALID_INPUT' });
     if (req.method === 'GET') {
-      if (path === '/api/settings') return json(res, 200, { ...settings.read(), avatar: version, voice: voice?.() });
-      if (!avatar) return json(res, 404, { code: 'NOT_FOUND' });
+      if (path === '/api/settings') {
+        const includeVoice = searchParams.get('include') === 'voice';
+        return json(res, 200, { ...settings.read(), avatar: version, voice: includeVoice ? voice() : undefined });
+      }
+      const requested = searchParams.get('v');
+      if (!avatar || (requested !== null && requested !== version)) return json(res, 404, { code: 'NOT_FOUND' });
+      if (requested === version) {
+        res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+        res.setHeader('Vary', 'Cookie');
+      }
       res.writeHead(200, { 'Content-Type': 'image/webp' });
       return res.end(avatar);
     }
