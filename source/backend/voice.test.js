@@ -23,7 +23,8 @@ test(fixture.voiceSettings, { timeout: 20000 }, async t => {
   await client.request('/api/setup', { code, password: randomBytes(24).toString('hex') });
   const { csrfToken } = await client.state();
   const state = await (await settings()).json();
-  const callMissing = await client.request('/api/voice-call', {});
+  assert.equal((await client.request('/api/voice-call', {})).status, 400);
+  const callMissing = await client.request('/api/voice-call', { id: null });
   assert.equal(callMissing.status, 400);
   assert.deepEqual(await callMissing.json(), { code: 'CALL_KEY' });
   assert.equal(state.mode, 'file');

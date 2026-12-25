@@ -30,7 +30,7 @@ function subtitles(container) {
   };
 }
 
-export function openCall(configure) {
+export function openCall(configure, session) {
   const dialog = el('dialog', 'xs-call');
   dialog.ariaLabel = text.title;
   const status = el('span', 't-caption'), clock = el('span', 't-caption');
@@ -95,7 +95,7 @@ export function openCall(configure) {
     };
     tick();
     ticker = setInterval(tick, 1000);
-    timeout = setTimeout(() => end(text.ended), 120000);
+    track.enabled = true;
   }
   function receive({ data }) {
     let item;
@@ -115,6 +115,7 @@ export function openCall(configure) {
       const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       track = media.getAudioTracks()[0];
       if (signal.aborted) return track.stop();
+      track.enabled = false;
       track.onended = () => end(voice.microphone);
       pc = new RTCPeerConnection();
       pc.addTrack(track, media);
@@ -129,13 +130,24 @@ export function openCall(configure) {
         if (pc.connectionState === 'disconnected') disconnected = setTimeout(fail, 8000);
       }, { signal });
       const channel = pc.createDataChannel('oai-events');
-      channel.addEventListener('open', connected, { signal, once: true });
       channel.addEventListener('message', receive, { signal });
       channel.addEventListener('close', fail, { signal });
       channel.addEventListener('error', fail, { signal });
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      const { token } = await requestJson('voice-call', {}, signal);
+      const { token, history } = await requestJson('voice-call', { id: session.id ?? null }, signal);
+      channel.addEventListener('open', () => {
+        if (!history.length) return connected();
+        status.textContent = text.loading;
+        const reset = () => {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => end(text.timeout), 30000);
+        };
+        reset();
+        restoreHistory(channel, history, signal, reset, pc.sctp?.maxMessageSize).then(() => {
+          if (!signal.aborted) connected();
+        }).catch(() => end(text.failed));
+      }, { signal, once: true });
       const answer = await fetch('https://api.openai.com/v1/realtime/calls', {
         method: 'POST', signal, body: offer.sdp,
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/sdp' },
@@ -149,4 +161,48 @@ export function openCall(configure) {
       end(!track ? voice.microphone : errors[error.message] || text.failed);
     }
   }
+}
+
+function restoreHistory(channel, history, signal, progress, maxBytes) {
+  return new Promise((resolve, reject) => {
+    let next = 0, offset = 0, count = 0;
+    const chunkSize = Math.max(2, Math.floor((Math.min(maxBytes || 65536, 65536) - 256) / 6));
+    const pending = new Set();
+    function finish(error) {
+      channel.removeEventListener('message', acknowledge);
+      signal.removeEventListener('abort', abort);
+      if (error) reject(error);
+      else resolve();
+    }
+    function abort() { finish(signal.reason); }
+    function send() {
+      try {
+        while (next < history.length && pending.size < 8) {
+          const message = history[next];
+          let end = Math.min(offset + chunkSize, message.text.length);
+          if (end < message.text.length && /[\uD800-\uDBFF]/.test(message.text[end - 1])) end--;
+          const text = message.text.slice(offset, end);
+          const role = message.role;
+          offset = end;
+          if (offset === message.text.length) { next++; offset = 0; }
+          const id = `history_${++count}`;
+          const type = role === 'user' ? 'input_text' : 'output_text';
+          pending.add(id);
+          channel.send(JSON.stringify({ type: 'conversation.item.create',
+            item: { type: 'message', id, role, content: [{ type, text }] } }));
+        }
+        if (!pending.size) finish();
+      } catch (error) { finish(error); }
+    }
+    function acknowledge({ data }) {
+      let event;
+      try { event = JSON.parse(data); } catch { return; }
+      if (event?.type !== 'conversation.item.added' || !pending.delete(event.item?.id)) return;
+      progress();
+      send();
+    }
+    signal.addEventListener('abort', abort, { once: true });
+    channel.addEventListener('message', acknowledge);
+    send();
+  });
 }

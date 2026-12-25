@@ -162,7 +162,7 @@ export function createVoiceInput(configure) {
     const cancel = createIconButton('close', { label: i18n.chat.cancel, onClick: () => active?.cancel() });
     const status = el('span', 't-caption xs-voice-status');
     left.after(status);
-    const call = createIconButton('phone', { label: i18n.call.title, onClick: () => openCall(configure) });
+    const call = createIconButton('phone', { label: i18n.call.title, onClick: () => openCall(configure, item) });
     right.append(cancel, mic, call);
     if (active) input.value = view.input.value;
     view = { item, input, left, mic, call, cancel, status, syncSend };

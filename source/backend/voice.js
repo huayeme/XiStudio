@@ -67,13 +67,16 @@ export function createVoice(db) {
       sockets.close();
     });
   }
-  async function call(res) {
+  async function call(res, { system, project, session }, messages) {
     res.setHeader('Cache-Control', 'no-store');
     const key = current('openai').api_key;
     if (!key) return json(res, 400, { code: 'CALL_KEY' });
     try {
-      const token = await callToken(key, i18n.call.instructions);
-      return json(res, 200, { token });
+      const instructions = [i18n.call.instructions, system, project, session].filter(Boolean).join('\n\n');
+      const token = await callToken(key, instructions);
+      const history = messages.filter(({ role, text }) => (role === 'user' || role === 'assistant') && text)
+        .map(({ role, text }) => ({ role, text }));
+      return json(res, 200, { token, history });
     } catch (error) {
       const code = [401, 403].includes(error.statusCode) ? 'CALL_AUTH' :
         error.statusCode === 429 ? 'CALL_QUOTA' : 'CALL_FAILED';

@@ -64,7 +64,14 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     if (req.method === 'POST' && pathname === '/api/upload') return uploads.upload(req, res, searchParams);
     if (req.method === 'GET' && pathname === '/api/preview') return uploads.preview(res, searchParams.get('token'));
     if (pathname === '/api/prompt') return prompts.handle(req, res, searchParams);
-    if (req.method === 'POST' && pathname === '/api/voice-call') return voice.call(res);
+    if (req.method === 'POST' && pathname === '/api/voice-call') {
+      const { id } = await body(req) ?? {};
+      if (id !== null && (typeof id !== 'string' || !id)) return json(res, 400, { code: 'INVALID_INPUT' });
+      const chat = id ? await openChat(workspace, id) : null;
+      try {
+        return voice.call(res, prompts.forCall(id), chat?.history() ?? []);
+      } finally { if (chat) releaseLater(chat); }
+    }
     if (pathname === '/api/voice') return voice.settings(req, res);
     if (pathname === '/api/settings' || pathname === '/api/avatar') {
       return preferences(req, res, pathname, searchParams, voice.view);

@@ -335,8 +335,9 @@ export default {
   },
   call: {
     title: '语音通话', start: '开始通话', hangup: '挂断', close: '关闭', play: '播放声音',
-    note: '使用 OpenAI gpt-realtime-2.1，音频和字幕按 API 用量计费。单次最多 2 分钟，不读取当前聊天或工作区。',
-    instructions: '默认使用简体中文自然交流，简短回答。听不清时请对方重复。你正在进行独立语音通话，未接入聊天历史、工作区或工具。',
+    loading: '正在载入聊天记录…',
+    note: '通话时会将当前对话的文字记录、已启用的提示词和麦克风音频发送至 OpenAI。gpt-realtime-2.1 按 API 用量计费。',
+    instructions: '默认使用简体中文自然交流，简短回答。听不清时请对方重复。结合当前聊天记录继续对话。',
     timeout: '通话连接超时', connecting: '正在连接…', ready: '请说话', listening: '正在听你说', thinking: '正在思考', replying: '正在回答',
     mute: '静音', unmute: '取消静音', me: '我', unknown: '（未能识别）', ended: '通话已结束',
     missing: '请在语音服务中配置 OpenAI API Key', configure: '去设置', failed: '通话失败，请检查网络、模型权限和服务配置',

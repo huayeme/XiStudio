@@ -27,10 +27,15 @@ export function createPrompts(database, workspace, hasChat) {
     return prompt.enabled && prompt.body.trim() ? prompt.body : '';
   }
 
+  function context(id) {
+    return { system: active('', ''), project: active(workspace, ''), session: id ? active(workspace, id) : '' };
+  }
+
   return {
+    forCall: context,
     forSend(id, initial) {
       if (initial) write.run(workspace, id, Number(initial.enabled), initial.body);
-      return { system: active('', ''), project: active(workspace, ''), session: active(workspace, id) };
+      return context(id);
     },
     async handle(req, res, params) {
       const scope = params.get('scope');
