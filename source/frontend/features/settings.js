@@ -192,7 +192,7 @@ export function createSettings({
     })),
   })).filter(group => group.items.length);
   function composerModel(selection) {
-    if (catalogState === 'loading') return { label: i18n.chat.loading, hint: i18n.custom.loading };
+    if (catalogState === 'loading') return { loading: true, label: '' };
     if (catalogState === 'error') return { label: i18n.custom.reload, hint: i18n.chat.catalogFailed };
     const groups = modelGroups();
     if (!groups.length) return { label: i18n.chat.configureModel, hint: i18n.errors.noModel };

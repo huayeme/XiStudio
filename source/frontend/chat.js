@@ -17,7 +17,7 @@ export function errorText(error) {
   return errors[error.message] || i18n.errors.connection;
 }
 
-export const catalog = apply => requestJson('models', undefined, undefined, apply);
+export const catalog = apply => requestJson('models', undefined, AbortSignal.timeout(15000), apply);
 export const logout = async provider => requestJson('provider-logout', { provider });
 export const answer = async (id, value, signal) => requestJson('provider-answer', { id, value }, signal);
 export async function login(provider, method, signal, onEvent) {

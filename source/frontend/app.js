@@ -396,10 +396,11 @@ export function mountApp(app, layout, compact, preferences) {
     let hover;
     row.onpointerenter = event => {
       if (event.pointerType !== 'mouse' || navigator.connection?.saveData || item.turns || item === activeSession) return;
-      hover = setTimeout(() => { if (row.isConnected && row.matches(':hover')) loadHistory(item); }, 150);
+      hover = setTimeout(() => { if (item !== activeSession && row.isConnected && row.matches(':hover')) loadHistory(item); }, 150);
     };
     row.onpointerleave = () => clearTimeout(hover);
     row.onpointerdown = event => {
+      clearTimeout(hover);
       if (event.button === 0 && item !== activeSession && !event.target.closest('.xs-sess-acts')) loadHistory(item);
     };
     row.onclick = () => {
@@ -663,9 +664,24 @@ export function mountApp(app, layout, compact, preferences) {
   const mountVoice = createVoiceInput(() => openSettingsCategory('voice'));
   const attachmentDrafts = new WeakMap();
 
+  function composerSkeleton() {
+    const skeleton = el('div', 'xs-composer-skeleton');
+    skeleton.setAttribute('aria-hidden', 'true');
+    const toolbar = el('div', 'xs-composer-bar');
+    const left = el('div', 'xs-composer-left');
+    const right = el('div', 'xs-composer-right');
+    left.append(el('span'), el('span', 'xs-skeleton-model'), el('span', 'xs-skeleton-thinking'));
+    right.append(el('span'), el('span'));
+    toolbar.append(left, right);
+    skeleton.append(el('div', 'xs-skeleton-input'), toolbar);
+    return skeleton;
+  }
+
   function buildComposer() {
     const item = activeSession;
     const box = el('div', 'xs-composer');
+    const missingHistory = item.mode === 'chat' && !item.turns;
+    let skeleton;
     const ta = document.createElement('textarea');
     ta.rows = 1;
     ta.ariaLabel = i18n.chat.message;
@@ -692,8 +708,9 @@ export function mountApp(app, layout, compact, preferences) {
     pane.ondragover = event => {
       if (!event.dataTransfer.types.includes('Files')) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = item.archived ? 'none' : 'copy';
-      box.classList.toggle('dragover', !item.archived);
+      const blocked = item.archived || box.inert;
+      event.dataTransfer.dropEffect = blocked ? 'none' : 'copy';
+      box.classList.toggle('dragover', !blocked);
     };
     pane.ondragleave = event => {
       if (!pane.contains(event.relatedTarget)) box.classList.remove('dragover');
@@ -702,7 +719,7 @@ export function mountApp(app, layout, compact, preferences) {
       box.classList.remove('dragover');
       if (!event.dataTransfer.types.includes('Files')) return;
       event.preventDefault();
-      if (item.archived) return;
+      if (item.archived || box.inert) return;
       const files = Array.from(event.dataTransfer.items)
         .filter(entry => entry.kind === 'file' && !entry.webkitGetAsEntry?.()?.isDirectory)
         .map(entry => entry.getAsFile()).filter(Boolean);
@@ -768,6 +785,16 @@ export function mountApp(app, layout, compact, preferences) {
     }
     syncModel = () => {
       availability = composerModel(item.selection ?? item.model);
+      const waiting = missingHistory ? item.loading : !!availability.loading;
+      box.inert = missingHistory || waiting;
+      box.setAttribute('aria-busy', String(waiting));
+      if (waiting && !skeleton) {
+        skeleton = composerSkeleton();
+        box.append(skeleton);
+      } else if (!waiting && skeleton) {
+        skeleton.remove();
+        skeleton = null;
+      }
       modelBtn.setAttribute('aria-haspopup', availability.groups ? 'listbox' : 'dialog');
       modelLabel.textContent = availability.label;
       const levels = availability.choice?.levels;
