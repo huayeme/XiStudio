@@ -25,7 +25,7 @@ export async function login(provider, method, signal, onEvent) {
 }
 export const saveDefault = async selection => requestJson('default-model', selection);
 export const list = async () => requestJson('chats');
-export const historyOf = async id => requestJson('chat?id=' + encodeURIComponent(id));
+export const historyOf = async id => requestJson('chat?id=' + encodeURIComponent(id), undefined, AbortSignal.timeout(15000));
 export const stop = async id => requestJson('stop', { id });
 
 const uploaded = new WeakMap();

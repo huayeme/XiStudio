@@ -19,7 +19,7 @@ function swipe(node, direction, run) {
   });
 }
 
-export function mountSidebar({ frame, side, pane, expand, collapse }) {
+export function mountSidebar({ frame, side, pane, expand, collapse, warmRecent }) {
   frame.classList.add('drawer-mode');
   expand.hidden = false;
   const shade = el('div', 'xs-side-shade');
@@ -42,6 +42,7 @@ export function mountSidebar({ frame, side, pane, expand, collapse }) {
     document.activeElement.blur();
     history.pushState({ drawer: true }, '');
     toggle(true);
+    warmRecent();
   }
   function close() {
     if (side.hidden) return;

@@ -306,6 +306,31 @@ input.xs-sess-title {
   flex-direction: column;
   gap: var(--gap-section);
 }
+.xs-history-skeleton,
+.xs-history-lines,
+.xs-history-failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-control);
+}
+.xs-history-failure { align-items: center; padding-block: var(--sp-8); color: var(--fg-secondary); }
+.xs-history-skeleton { gap: var(--gap-section); }
+.xs-history-bubble,
+.xs-history-lines > span { background: var(--bg-control); }
+.xs-history-bubble {
+  align-self: flex-end;
+  width: 38%;
+  height: calc(1.6 * var(--fs-body) + 2 * var(--sp-3));
+  border-radius: var(--r-xl);
+}
+.xs-history-bubble:first-child { width: 54%; }
+.xs-history-lines > span { height: var(--fs-caption); width: 92%; border-radius: var(--r-sm); }
+.xs-history-lines > span:nth-child(2) { width: 82%; }
+.xs-history-lines > span:last-child { width: 48%; }
+@media (prefers-reduced-motion: no-preference) {
+  .xs-history-skeleton { animation: xs-history-pulse 1.4s ease-in-out infinite alternate; }
+  @keyframes xs-history-pulse { to { opacity: .55; } }
+}
 .xs-stream > .ui-section,
 .xs-msg-user { scroll-margin-block: var(--gap-section); }
 .xs-msg-user,

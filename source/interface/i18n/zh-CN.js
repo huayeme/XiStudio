@@ -194,6 +194,7 @@ export default {
     conversation: '对话',
     loading: '正在加载…',
     loadFailed: '无法读取对话',
+    retry: '重试',
   },
   errors: {
     busy: '这个对话正在运行，请稍后再发送。',

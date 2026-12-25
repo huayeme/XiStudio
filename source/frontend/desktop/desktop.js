@@ -1,6 +1,6 @@
 import { closeMenu, el } from '../../interface/components/index.js';
 
-export function mountSidebar({ compact, frame, side, pane, expand, collapse }) {
+export function mountSidebar({ compact, frame, side, pane, expand, collapse, warmRecent }) {
   let sideCollapsed = false;
   let compactOpen = false;
   collapse.onclick = () => {
@@ -12,6 +12,7 @@ export function mountSidebar({ compact, frame, side, pane, expand, collapse }) {
     if (compact.matches) compactOpen = true;
     else sideCollapsed = false;
     syncSidebar();
+    warmRecent();
     collapse.focus({ preventScroll: true });
   };
   const compactShade = el('div', 'xs-side-shade');

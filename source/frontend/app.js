@@ -94,7 +94,22 @@ export function mountApp(app, layout, compact, preferences) {
         !activeSession.initialPrompt && !attachmentDrafts.get(activeSession)?.files.length;
       if (saved && blank && !document.querySelector('.ui-backdrop')) selectSession(saved);
       else if (activeSession.id) remember();
+      if (sidebar.open) warmRecent();
     } catch (error) { showToast(chats.errorText(error), 'error'); }
+  }
+
+  function loadHistory(item) {
+    if (!item.id || item.sending || item.loading) return;
+    if (item.turns && item.generation !== 'running' && item.generation !== 'error' &&
+      performance.now() - item.historyAt < 30000) return;
+    refresh(item);
+  }
+
+  function warmRecent() {
+    if (navigator.connection?.saveData) return;
+    for (const item of sessions.filter(item => !item.archived && item !== activeSession).slice(0, 2)) {
+      if (!item.turns && item.generation !== 'running' && item.generation !== 'error') loadHistory(item);
+    }
   }
 
   async function refresh(item) {
@@ -107,11 +122,12 @@ export function mountApp(app, layout, compact, preferences) {
       item.model = model;
       item.thinking ??= thinking;
       item.turns = chats.toTurns(messages);
+      item.historyAt = performance.now();
       item.generation = busy ? 'running' : 'done';
-      if (busy) item.poll = setTimeout(() => refresh(item), 1500);
+      if (busy && (activeSession === item || wasRunning)) item.poll = setTimeout(() => refresh(item), 1500);
     } catch (error) {
       item.generation = 'error';
-      showToast(chats.errorText(error), 'error');
+      if (item === activeSession && item.turns) showToast(chats.errorText(error), 'error');
     } finally {
       item.loading = false;
       sessionViews.get(item)?.();
@@ -171,6 +187,7 @@ export function mountApp(app, layout, compact, preferences) {
       item.thinking = result.thinking;
       item.selection = null;
       item.turns = chats.toTurns(result.messages);
+      item.historyAt = performance.now();
       item.generation = result.status;
       item.unread = item !== activeSession;
       if (result.status === 'truncated') showToast(i18n.chat.lengthLimit);
@@ -215,7 +232,7 @@ export function mountApp(app, layout, compact, preferences) {
     activeSession = item ?? { mode: 'empty' };
     activeSession.unread = false;
     remember();
-    if (item?.id && !item.sending) refresh(item);
+    if (item) loadHistory(item);
     sessionViews.get(previous)?.();
     sessionViews.get(activeSession)?.();
     historyView?.syncCurrent();
@@ -376,6 +393,15 @@ export function mountApp(app, layout, compact, preferences) {
 
   function appendSession(item) {
     const { root: row, title, sync } = createSessionRow(item);
+    let hover;
+    row.onpointerenter = event => {
+      if (event.pointerType !== 'mouse' || navigator.connection?.saveData || item.turns || item === activeSession) return;
+      hover = setTimeout(() => { if (row.isConnected && row.matches(':hover')) loadHistory(item); }, 150);
+    };
+    row.onpointerleave = () => clearTimeout(hover);
+    row.onpointerdown = event => {
+      if (event.button === 0 && item !== activeSession && !event.target.closest('.xs-sess-acts')) loadHistory(item);
+    };
     row.onclick = () => {
       if (item === activeSession && (mobile || sidebar.open)) return sidebar.close();
       selectSession(item);
@@ -624,7 +650,7 @@ export function mountApp(app, layout, compact, preferences) {
   }
   pane.append(chatTop, chatBody, chatFoot);
   frame.append(side, pane);
-  sidebar = layout.mountSidebar({ compact, frame, side, pane, expand: expandSideBtn, collapse: collapseSideBtn });
+  sidebar = layout.mountSidebar({ compact, frame, side, pane, expand: expandSideBtn, collapse: collapseSideBtn, warmRecent });
   app.append(frame);
 
   function syncAppearance() {
@@ -783,6 +809,26 @@ export function mountApp(app, layout, compact, preferences) {
     return box;
   }
 
+  function historyPlaceholder() {
+    const item = activeSession;
+    if (!item.loading) {
+      const failure = el('div', 'xs-history-failure');
+      failure.append(el('span', 't-body', i18n.chat.loadFailed), createButton(i18n.chat.retry, {
+        onClick() { loadHistory(item); renderAppFrame(true); },
+      }));
+      return failure;
+    }
+    const skeleton = el('div', 'xs-history-skeleton');
+    skeleton.setAttribute('role', 'status');
+    skeleton.ariaLabel = i18n.chat.loading;
+    for (const lines of [3, 2]) {
+      const reply = el('div', 'xs-history-lines');
+      for (let i = 0; i < lines; i++) reply.append(el('span'));
+      skeleton.append(el('div', 'xs-history-bubble'), reply);
+    }
+    return skeleton;
+  }
+
   function renderAppFrame(preserve = false) {
     const focused = preserve && document.activeElement?.matches('.xs-composer textarea');
     const scroll = chatBody.scrollTop;
@@ -809,7 +855,7 @@ export function mountApp(app, layout, compact, preferences) {
         const actions = appendTurn(stream, turn, ...renderAnswer(turn, appearance));
         actions.hidden = !!turn.pending || !turn.answer;
       }
-      if (!activeSession.turns) stream.append(el('p', 't-caption', activeSession.loading ? i18n.chat.loading : i18n.chat.loadFailed));
+      if (!activeSession.turns) stream.append(historyPlaceholder());
       chatBody.append(stream);
       chatFoot.append(buildComposer());
     }
