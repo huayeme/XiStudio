@@ -555,11 +555,7 @@ export function mountApp(app, layout, compact, preferences) {
   });
   globalSearchBtn.setAttribute('aria-haspopup', 'dialog');
   globalSearchBtn.setAttribute('aria-keyshortcuts', 'Control+K Meta+K');
-  const firstPrompt = createIconButton('settings', {
-    label: i18n.prompts.session,
-    onClick: () => openSessionSettings(activeSession, confirmDiscardChanges),
-  });
-  chatTopRight.append(firstPrompt, globalSearchBtn);
+  chatTopRight.append(globalSearchBtn);
 
   chatTop.append(chatTopLeft, chatTopRight);
 
@@ -921,7 +917,6 @@ export function mountApp(app, layout, compact, preferences) {
     writableActions.length = 0;
     idleActions.length = 0;
     syncQuote();
-    firstPrompt.hidden = mode !== 'empty';
     if (mode === 'empty') {
       setSessionTitle(chatTitle, i18n.chat.newTitle);
       chatBody.className = 'xs-chat-body empty-mode';
