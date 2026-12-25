@@ -1,6 +1,6 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { i18n } from '../interface/i18n/index.js';
-import { callModels, callVoices, callToken, providers, recognize } from '../adapter/voice.js';
+import { speechModels, callModels, callVoices, callToken, providers, recognize } from '../adapter/voice.js';
 import { createSpeech } from './speech.js';
 import { body, json } from './http.js';
 
@@ -28,7 +28,7 @@ export function createVoice(db) {
     return get.get(provider) ?? { provider, mode: 'file', file: Object.keys(models.file)[0],
       live: models.live ? Object.keys(models.live)[0] : null, api_key: null };
   }
-  const speech = createSpeech(db, provider => current(provider).api_key);
+  const speech = createSpeech(db, provider => get.get(provider)?.api_key);
   function view() {
     const { provider, mode, file, live, api_key } = current();
     return { provider, mode, file, live, configured: !!api_key, providers,
@@ -53,7 +53,14 @@ export function createVoice(db) {
       writeCall.run(model ?? null, voice ?? null);
       return json(res, 200, view());
     }
-    if (!data || typeof data.provider !== 'string' || !Object.hasOwn(providers, data.provider) ||
+    if (!data || typeof data.provider !== 'string') return invalid();
+    if ('key' in data && data.key !== null && (typeof data.key !== 'string' || !/^[!-~]{1,4096}$/.test(data.key))) return invalid();
+    if (data.credentialOnly === true && !Object.hasOwn(providers, data.provider)) {
+      if (!Object.hasOwn(speechModels, data.provider) || !('key' in data) || Object.keys(data).length !== 3) return invalid();
+      speech.setKey(data.provider, data.key);
+      return json(res, 200, view());
+    }
+    if (!Object.hasOwn(providers, data.provider) ||
         Object.keys(data).some(k => !['provider', 'mode', 'model', 'key', 'credentialOnly'].includes(k))) return invalid();
     const row = current(data.provider);
     if ('mode' in data) {
@@ -64,10 +71,7 @@ export function createVoice(db) {
       if (!('mode' in data) || typeof data.model !== 'string' || !Object.hasOwn(providers[row.provider][row.mode], data.model)) return invalid();
       row[row.mode] = data.model;
     }
-    if ('key' in data) {
-      if (data.key !== null && (typeof data.key !== 'string' || !/^[!-~]{1,4096}$/.test(data.key))) return invalid();
-      row.api_key = data.key;
-    }
+    if ('key' in data) row.api_key = data.key;
     if ('credentialOnly' in data) {
       if (data.credentialOnly !== true || !('key' in data) || Object.keys(data).length !== 3) return invalid();
       credential.run(row.provider, row.mode, row.file, row.live, row.api_key);

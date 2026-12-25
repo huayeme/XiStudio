@@ -196,3 +196,50 @@ test('independent speech settings and synthesis', { timeout: 25000 }, async t =>
   assert.deepEqual(await (await restored.request('/api/voice')).json(), saved);
   assert.equal((await (await restored.request('/api/voice', { speech: { provider: 'openai' } })).json()).speech.voice, 'onyx');
 });
+
+test('preserve speech preferences on upgrade; isolate four additional TTS profiles and credentials', async t => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { createVoice } = await import('./voice.js');
+  const { Readable } = await import('node:stream');
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(`PRAGMA trusted_schema=OFF;
+    CREATE TABLE speech_settings(id INTEGER PRIMARY KEY, mode TEXT NOT NULL, provider TEXT NOT NULL,
+      openai_voice TEXT NOT NULL, elevenlabs_voice TEXT NOT NULL, elevenlabs_model TEXT NOT NULL) STRICT;
+    INSERT INTO speech_settings VALUES(1,'agent','elevenlabs','onyx','customID','eleven_v3')`);
+  const voice = createVoice(db);
+  assert.equal(voice.view().speech.voice, 'customID');
+  assert.equal(voice.view().speech.model, 'eleven_v3');
+  async function save(data, expected = 200) {
+    const req = Readable.from([Buffer.from(JSON.stringify(data))]);
+    req.method = 'POST';
+    req.headers = { 'content-type': 'application/json' };
+    await voice.settings(req, { writeHead(status) { assert.equal(status, expected); }, end(value) { assert.ok(!value.includes('secret-')); } });
+  }
+  const change = (speech, status) => save({ speech }, status);
+  await change({ provider: 'openai' });
+  assert.equal(voice.view().speech.voice, 'onyx');
+  for (const provider of ['minimax', 'azure', 'aliyun', 'google']) {
+    await change({ provider });
+    assert.equal(voice.view().speech.configured, false);
+    await save({ provider, key: `secret-${provider}`, credentialOnly: true });
+    assert.equal(voice.view().speech.configured, true);
+    assert.equal(voice.view().provider, 'openai');
+    if (provider === 'minimax') await change({ voice: 'Chinese (Mandarin)_Sweet_Lady' });
+    if (provider === 'azure') {
+      await change({ region: 'example.org' }, 400);
+      await change({ region: 'eastus' });
+    }
+    if (provider === 'aliyun') {
+      await change({ workspace: 'wrong.invalid' }, 400);
+      await change({ workspace: 'llm-test' });
+    }
+  }
+  await change({ provider: 'minimax' });
+  assert.equal(createVoice(db).view().speech.voice, 'Chinese (Mandarin)_Sweet_Lady');
+  await save({ provider: 'minimax', key: null, credentialOnly: true });
+  assert.equal(voice.view().speech.configured, false);
+  await change({ provider: 'azure' });
+  assert.equal(voice.view().speech.region, 'eastus');
+  assert.equal(voice.view().speech.configured, true);
+});

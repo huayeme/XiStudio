@@ -11,8 +11,8 @@ function speechError(error) {
 }
 
 async function audioFor(context, config, message, signal) {
-  const { provider, model, voice } = config;
-  const response = await request('speech', { provider, model, voice, text: message }, signal);
+  const { provider, model, voice, region, workspace } = config;
+  const response = await request('speech', { provider, model, voice, region, workspace, text: message }, signal);
   const audio = await context.decodeAudioData(await response.arrayBuffer());
   signal.throwIfAborted();
   return audio;

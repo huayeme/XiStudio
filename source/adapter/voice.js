@@ -1,3 +1,4 @@
+import { minimaxSpeech, aliyunSpeech, azureSpeech } from './cloud-speech.js';
 import { generateSpeech, streamTranscription, transcribe } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createGoogle } from '@ai-sdk/google';
@@ -99,11 +100,18 @@ export async function callToken(apiKey, { model, voice, instructions, sample }, 
 
 export const speechModels = {
   openai: ['gpt-4o-mini-tts'],
+  minimax: ['speech-2.8-turbo', 'speech-2.8-hd', 'speech-2.6-turbo', 'speech-2.6-hd', 'speech-02-turbo', 'speech-02-hd'],
+  aliyun: ['cosyvoice-v3-flash', 'cosyvoice-v3-plus'],
+  google: ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'],
+  azure: ['Neural'],
   elevenlabs: ['eleven_flash_v2_5', 'eleven_multilingual_v2', 'eleven_v3'],
 };
 export const speechVoices = [...callVoices, 'fable', 'nova', 'onyx'];
 
-export async function synthesize({ provider, model, voice }, apiKey, text, abortSignal) {
+export async function synthesize({ provider, model, voice, region, workspace }, apiKey, text, abortSignal) {
+  if (provider === 'minimax') return minimaxSpeech(model, voice, apiKey, text, abortSignal);
+  if (provider === 'aliyun') return aliyunSpeech({ model, voice, workspace }, apiKey, text, abortSignal);
+  if (provider === 'azure') return azureSpeech(region, voice, apiKey, text, abortSignal);
   const sdk = factories[provider]({ apiKey });
   const { audio } = await generateSpeech({ model: sdk.speech(model), text, voice, abortSignal, maxRetries: 0 });
   return audio.uint8Array;

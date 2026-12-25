@@ -117,23 +117,49 @@ export function renderVoiceSettings(content) {
     }
     calls.append(setting('speech', 'provider', strings.provider, Object.keys(speech.models), text.names));
     if (speech.provider !== provider) calls.append(keyField(speech.provider, speech.configured));
-    calls.append(setting('speech', 'model', strings.model, speech.models[speech.provider], {}, true));
-    if (speech.provider === 'openai') calls.append(setting('speech', 'voice', labels.voice, speech.voices));
-    else {
+    const tts = i18n.speech;
+    function editorRow(field, label, pattern, placeholder = '') {
       const input = el('input', 'ui-input');
-      input.value = speech.voice;
-      input.maxLength = 128;
-      input.ariaLabel = strings.voiceId;
-      const submit = createButton(text.save, { size: 'sm', disabled: true, onClick: () => refresh({ speech: { voice: input.value.trim() } }) });
+      input.value = speech[field];
+      input.maxLength = field === 'workspace' ? 63 : 128;
+      input.ariaLabel = label;
+      input.placeholder = placeholder;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      const submit = createButton(text.save, { size: 'sm', disabled: true,
+        onClick: () => refresh({ speech: { [field]: input.value.trim() } }) });
       input.oninput = () => {
-        lockOthers(input.value.trim() !== speech.voice ? input : null);
-        submit.disabled = !editor || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.value.trim());
+        lockOthers(input.value.trim() !== speech[field] ? input : null);
+        submit.disabled = !editor || !pattern.test(input.value.trim());
       };
       input.onkeydown = event => { if (event.key === 'Enter') submit.click(); };
       const group = el('div', 'xs-voice-key');
       group.append(input, submit);
-      calls.append(createSettingRow(strings.voiceId, group, { fullWidth: true }));
+      return createSettingRow(label, group, { fullWidth: true });
     }
+    if (speech.provider === 'azure') calls.append(setting('speech', 'region', tts.region, speech.regions));
+    if (speech.provider === 'aliyun') calls.append(editorRow('workspace', tts.workspace, /^(?:[a-z0-9][a-z0-9-]{0,62})?$/, tts.optional));
+    if (speech.provider !== 'azure') calls.append(setting('speech', 'model', strings.model, speech.models[speech.provider], {}, true));
+    if (speech.provider === 'openai') calls.append(setting('speech', 'voice', labels.voice, speech.voices));
+    else {
+      const pattern = speech.provider === 'minimax' ? /^[a-zA-Z0-9_ ().-]+$/ : speech.provider === 'azure' ?
+        /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z0-9-]+$/ : /^[a-zA-Z0-9_-]+$/;
+      const custom = editorRow('voice', strings.voiceId, pattern);
+      const presets = tts.presets[speech.provider];
+      if (presets) {
+        custom.hidden = Object.hasOwn(presets, speech.voice);
+        const select = createSelect({ label: labels.voice, value: custom.hidden ? speech.voice : 'custom',
+          options: [...Object.entries(presets).map(([value, label]) => ({ value, label })), { value: 'custom', label: tts.custom }],
+          onChange(value) {
+            custom.hidden = value !== 'custom';
+            if (!custom.hidden) custom.querySelector('input').select();
+            else if (value !== speech.voice) refresh({ speech: { voice: value } });
+          } });
+        calls.append(createSettingRow(labels.voice, select.root));
+      }
+      calls.append(custom);
+    }
+    if (tts.hints[speech.provider]) calls.append(el('p', 'ui-section-sub t-caption', tts.hints[speech.provider]));
     calls.append(el('p', 'ui-section-sub t-caption', speech.configured ? strings.settings : strings.key(text.names[speech.provider])));
   }
   if (cache.peek(scope)) render(cache.peek(scope));

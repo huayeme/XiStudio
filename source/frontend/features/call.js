@@ -60,7 +60,7 @@ export function openCall({ configure, session, sample, state, agent }) {
   setup.hidden = mute.hidden = stop.hidden = play.hidden = true;
   header.append(el('strong', '', dialog.ariaLabel), status, clock);
   actions.append(play, mute, interrupt, stop, dismiss, start, setup);
-  const note = sample ? `${sample.model} · ${sample.voice}` : isAgent ?
+  const note = sample ? `${sample.model} · ${i18n.speech.presets[sample.provider]?.[sample.voice] ?? sample.voice}` : isAgent ?
     i18n.agentCall.note(voice.names[state.provider], voice.names[state.speech.provider]) : text.note;
   dialog.append(header, el('p', 't-caption', note), history, speaker, actions);
   document.body.append(dialog);
