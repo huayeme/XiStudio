@@ -29,13 +29,30 @@ function binding(packet, password) {
   return false;
 }
 
+// Only browser-facing UDP ports need inbound firewall rules (5600–5631).
+const firstPort = 5600, capacity = 32;
 export function mediaRelay() {
+  let next = 0;
+  async function bindClient(socket, address, signal) {
+    for (let i = 0; i < capacity; i++) {
+      signal.throwIfAborted();
+      socket.bind(firstPort + next, address);
+      next = (next + 1) % capacity;
+      try {
+        await once(socket, 'listening', { signal });
+        return;
+      } catch (error) {
+        if (error.code !== 'EADDRINUSE') throw error;
+      }
+    }
+    throw new Error('MEDIA_RELAY');
+  }
   const active = new Set();
   async function answer(sdp, signal) {
     // OpenAI uses BUNDLE and rtcp-mux: one UDP endpoint for all tracks and data.
     const password = /^a=ice-pwd:(\S+)/m.exec(sdp)?.[1];
     const candidate = /^a=candidate:\S+ 1 udp \d+ ([\d.]+) (\d+) typ \w+/im.exec(sdp);
-    if (!password || !candidate || !isIPv4(candidate[1]) || !+candidate[2] || +candidate[2] > 65535 || active.size >= 32) {
+    if (!password || !candidate || !isIPv4(candidate[1]) || !+candidate[2] || +candidate[2] > 65535 || active.size >= capacity) {
       throw new Error('MEDIA_RELAY');
     }
     // The destination is exclusively from the authenticated provider response,
@@ -56,8 +73,7 @@ export function mediaRelay() {
       upstream.connect(port, address);
       await once(upstream, 'connect', { signal });
       const local = upstream.address().address;
-      client.bind(0, local);
-      await once(client, 'listening', { signal });
+      await bindClient(client, local, signal);
       signal.throwIfAborted();
       signal.addEventListener('abort', close, { once: true });
       client.on('error', close);
