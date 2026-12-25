@@ -1,3 +1,4 @@
+import { answer, offer, relayed } from '../../tests/rtc.js';
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -24,7 +25,7 @@ test(fixture.voiceSettings, { timeout: 20000 }, async t => {
   const { csrfToken } = await client.state();
   const state = await (await settings()).json();
   assert.equal((await client.request('/api/voice-call', {})).status, 400);
-  const callMissing = await client.request('/api/voice-call', { id: null });
+  const callMissing = await client.request('/api/voice-call', { id: null, sdp: offer, model: state.call.model });
   assert.equal(callMissing.status, 400);
   assert.deepEqual(await callMissing.json(), { code: 'CALL_KEY' });
   assert.equal(state.call.model, 'gpt-realtime-2.1');
@@ -60,6 +61,11 @@ test(fixture.voiceSettings, { timeout: 20000 }, async t => {
   assert.equal(groq.call.configured, true);
   assert.equal((await client.request('/api/voice-call', { sample: true, id: null })).status, 400);
   const upstream = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://api.openai.com/v1/realtime/calls') {
+      assert.equal(options.headers.Authorization, 'Bearer sample-token');
+      assert.equal(options.body, offer);
+      return new Response(answer);
+    }
     const { session } = JSON.parse(options.body);
     assert.equal(session.model, 'gpt-realtime-mini');
     assert.equal(session.audio.output.voice, 'cedar');
@@ -67,9 +73,11 @@ test(fixture.voiceSettings, { timeout: 20000 }, async t => {
     assert.equal(session.audio.input.transcription, undefined);
     return Response.json({ value: 'sample-token' });
   });
-  const sample = await client.request('/api/voice-call', { sample: true });
+  const sample = await client.request('/api/voice-call', { sample: true, model: updated.call.model, sdp: offer + 'a=candidate:1 1 udp 42 127.0.0.1 7654 typ host\r\n' });
   upstream.mock.restore();
-  assert.deepEqual(await sample.json(), { token: 'sample-token', history: [] });
+  const reply = await sample.json();
+  assert.match(reply.sdp, relayed);
+  assert.deepEqual(reply, { sdp: reply.sdp, history: [] });
   const connect = (origin = base, token = csrfToken) => new WebSocket(base.replace('http:', 'ws:') + '/api/voice/stream',
     `voice.${token}`, { origin, headers: { cookie: client.cookie } });
   await assert.rejects(once(connect('https://other.invalid'), 'open'));

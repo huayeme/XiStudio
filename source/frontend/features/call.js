@@ -164,15 +164,16 @@ export function openCall({ configure, session, sample, state, agent }) {
       const channel = pc.createDataChannel('oai-events');
       channel.addEventListener('close', fail, { signal });
       channel.addEventListener('error', fail, { signal });
+      const payload = { model: (sample ?? state.call).model, ...(sample ? { sample: true } : { id: session.id ?? null }) };
       if (isLive) {
-        await startLive({ pc, channel, signal, sample, session, agent, actions, status, speaker, track,
+        await startLive({ pc, channel, signal, sample, payload, agent, actions, status, speaker, track,
           update, connected, end, close, setHangup(fn) { hangup = fn; }, setMute(fn) { onMute = fn; } });
         return;
       }
       channel.addEventListener('message', receive, { signal });
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      const { token, history } = await requestJson('voice-call', sample ? { sample: true } : { id: session.id ?? null }, signal);
+      const { sdp, history } = await requestJson('voice-call', { ...payload, sdp: offer.sdp }, signal);
       channel.addEventListener('open', () => {
         if (sample) return channel.send(JSON.stringify({ type: 'response.create' }));
         if (!history.length) return connected();
@@ -186,12 +187,7 @@ export function openCall({ configure, session, sample, state, agent }) {
           if (!signal.aborted) connected();
         }).catch(() => end(text.failed));
       }, { signal, once: true });
-      const answer = await fetch('https://api.openai.com/v1/realtime/calls', {
-        method: 'POST', signal, body: offer.sdp,
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/sdp' },
-      });
-      if (!answer.ok) return end(answer.status === 429 ? voice.quota : text.failed);
-      await pc.setRemoteDescription({ type: 'answer', sdp: await answer.text() });
+      await pc.setRemoteDescription({ type: 'answer', sdp });
     } catch (error) {
       if (signal.aborted) return;
       setup.hidden = !configure || error.message !== 'CALL_KEY';

@@ -3,16 +3,15 @@ import assert from 'node:assert/strict';
 import { signedIn } from '../../tests/access.js';
 import { setupModel } from '../../tests/model.js';
 import { createLiveSession, liveModel } from '../adapter/live.js';
+import { answer, offer, relayed } from '../../tests/rtc.js';
 
-const offer = 'v=0\r\ns=offer\r\n';
-const answer = 'v=0\r\ns=answer\r\n';
 const result = () => Response.json({ session: { id: 'private' }, transport: { type: 'webrtc', sdp: answer } }, { status: 201 });
 
 test('Live WebRTC: separate model settings, scoped history and credential isolation', { timeout: 30000 }, async t => {
   const { root, cwd } = await setupModel(t);
   const request = await signedIn(t, { defaultWorkspace: cwd, dataDir: root });
   const save = call => request('/api/voice', { call });
-  const create = input => request('/api/voice-call', input);
+  const create = input => request('/api/voice-call', { model: liveModel, ...input });
   await request('/api/voice', { provider: 'openai', key: 'private-key' });
   await save({ voice: 'cedar' });
   assert.equal((await create({ id: null, sdp: offer })).status, 409);
@@ -22,7 +21,7 @@ test('Live WebRTC: separate model settings, scoped history and credential isolat
   assert.equal((await save({ voice: 'cedar' })).status, 400);
   assert.equal((await save({ eagerness: 'impossible' })).status, 400);
   await save({ eagerness: 'low', voice: 'tanyang' });
-  assert.equal((await create({ id: null })).status, 409);
+  assert.equal((await create({ id: null })).status, 400);
   assert.equal((await create({ id: null, sdp: 'invalid' })).status, 400);
   assert.equal((await create({ sample: true, id: null, sdp: offer })).status, 400);
   const sent = await request('/api/send', { id: null, text: 'test-question', initialPrompt: { enabled: true, body: 'session-rule' } });
@@ -39,7 +38,11 @@ test('Live WebRTC: separate model settings, scoped history and credential isolat
   const connected = await create({ id, sdp: offer });
   assert.equal(connected.status, 200);
   assert.equal(connected.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await connected.json(), { sdp: answer, partial: false });
+  const body = await connected.json();
+  assert.deepEqual(Object.keys(body).sort(), ['partial', 'sdp']);
+  assert.equal(body.partial, false);
+  assert.match(body.sdp, relayed);
+  assert.doesNotMatch(body.sdp, / 1234 /);
   const [session] = calls;
   assert.equal(session.model, liveModel);
   assert.equal(session.audio.output.voice, 'tanyang');

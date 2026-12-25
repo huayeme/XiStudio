@@ -1,3 +1,4 @@
+import { mediaRelay, withoutCandidates } from './media-relay.js';
 import { createLiveSession, liveModel, liveVoices, eagernessLevels } from '../adapter/live.js';
 import { WebSocketServer, WebSocket } from 'ws';
 import { i18n } from '../interface/i18n/index.js';
@@ -103,7 +104,9 @@ export function createVoice(db) {
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     json(res, 200, view());
   }
+  const relay = mediaRelay();
   function attach(server, authorize) {
+    server.once('close', relay.close);
     const sockets = new WebSocketServer({ noServer: true, maxPayload: 65536, perMessageDeflate: false });
     server.on('upgrade', (req, socket, head) => {
       socket.on('error', () => socket.destroy());
@@ -119,7 +122,7 @@ export function createVoice(db) {
       sockets.close();
     });
   }
-  async function call(res, context, messages = [], sdp) {
+  async function call(res, context, messages, { model, sdp }) {
     res.setHeader('Cache-Control', 'no-store');
     const key = current('openai').api_key;
     if (!key) return json(res, 400, { code: 'CALL_KEY' });
@@ -127,22 +130,33 @@ export function createVoice(db) {
       const config = callConfig();
       const history = messages.filter(({ role, text }) => (role === 'user' || role === 'assistant') && text)
         .map(({ role, text }) => ({ role, text }));
-      if ((config.model === liveModel) !== !!sdp) return json(res, 409, { code: 'CALL_CHANGED' });
-      if (sdp) {
-        const controller = new AbortController();
-        res.once('close', () => controller.abort());
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]);
-        const answer = await createLiveSession(key, config, sdp, context, history, signal);
-        if (!res.destroyed) json(res, 200, answer);
-        return;
+      if (config.model !== model) return json(res, 409, { code: 'CALL_CHANGED' });
+      const controller = new AbortController();
+      res.once('close', () => { if (!res.writableFinished) controller.abort(); });
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]);
+      const offer = withoutCandidates(sdp);
+      let result;
+      if (model === liveModel) {
+        result = await createLiveSession(key, config, offer, context, history, signal);
+      } else {
+        const instructions = context ? [i18n.call.instructions, context.system, context.project, context.session]
+          .filter(Boolean).join('\n\n') : i18n.call.samplePrompt;
+        const token = await callToken(key, { ...config, instructions, sample: !context });
+        const response = await fetch('https://api.openai.com/v1/realtime/calls', {
+          method: 'POST', signal, redirect: 'error', body: offer,
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/sdp' },
+        });
+        if (!response.ok) {
+          await response.body?.cancel();
+          throw Object.assign(new Error('CALL_FAILED'), { statusCode: response.status });
+        }
+        result = { history, sdp: await response.text() };
       }
-      const instructions = context ? [i18n.call.instructions, context.system, context.project, context.session]
-        .filter(Boolean).join('\n\n') : i18n.call.samplePrompt;
-      const token = await callToken(key, { ...config, instructions, sample: !context });
-      return json(res, 200, { token, history });
+      result.sdp = await relay.answer(result.sdp, controller.signal);
+      if (!res.destroyed) json(res, 200, result);
     } catch (error) {
       if (res.destroyed) return;
-      const code = sdp && ([403, 404].includes(error.statusCode) || error.code === 'model_not_found') ? 'LIVE_ACCESS' :
+      const code = model === liveModel && ([403, 404].includes(error.statusCode) || error.code === 'model_not_found') ? 'LIVE_ACCESS' :
         [401, 403].includes(error.statusCode) ? 'CALL_AUTH' :
         error.statusCode === 429 ? 'CALL_QUOTA' : 'CALL_FAILED';
       return json(res, 502, { code });

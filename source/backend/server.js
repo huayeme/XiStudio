@@ -67,14 +67,14 @@ export async function createSite({ defaultWorkspace, dataDir }) {
     if (req.method === 'POST' && pathname === '/api/voice-call') {
       const data = await body(req);
       const sdp = data?.sdp;
-      if (!data || (sdp !== undefined && (typeof sdp !== 'string' || !sdp.startsWith('v=0') || sdp.length > 65536)) ||
-          Object.keys(data).length !== (sdp ? 2 : 1)) return json(res, 400, { code: 'INVALID_INPUT' });
-      if (data.sample === true) return voice.call(res, null, [], sdp);
+      if (!data || typeof sdp !== 'string' || !sdp.startsWith('v=0') || sdp.length > 65536 ||
+          typeof data.model !== 'string' || Object.keys(data).length !== 3) return json(res, 400, { code: 'INVALID_INPUT' });
+      if (data.sample === true) return voice.call(res, null, [], data);
       const { id } = data;
       if (id !== null && (typeof id !== 'string' || !id)) return json(res, 400, { code: 'INVALID_INPUT' });
       const chat = id ? await openChat(workspace, id) : null;
       try {
-        return voice.call(res, prompts.forCall(id), chat?.history() ?? [], sdp);
+        return voice.call(res, prompts.forCall(id), chat?.history() ?? [], data);
       } finally { if (chat) releaseLater(chat); }
     }
     if (req.method === 'POST' && pathname === '/api/speech') return voice.speak(req, res);
@@ -166,7 +166,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
   const server = createServer((req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://api.openai.com/v1/realtime/calls; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
     const trace = log.track(req, res);
     route(req, res, trace).catch(err => {
       const code = err instanceof ChatError ? err.code : 'SERVER_ERROR';

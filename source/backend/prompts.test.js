@@ -1,3 +1,4 @@
+import { answer, offer, relayed } from '../../tests/rtc.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -43,19 +44,21 @@ test(fixture.prompts, { timeout: 30000 }, async t => {
   assert.doesNotMatch(instructions, /coding assistant|<rules>/);
   await request('/api/voice', { provider: 'openai', key: 'test-key' });
   const upstream = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://api.openai.com/v1/realtime/calls') return new Response(answer);
     assert.equal(url, 'https://api.openai.com/v1/realtime/client_secrets');
     const { session } = JSON.parse(options.body);
     assert.match(session.instructions, /global-rule\n\nproject-rule\n\nsession-rule/);
     return Response.json({ value: 'temporary' });
   });
-  const call = await request('/api/voice-call', { id });
+  const params = { id, sdp: offer, model: 'gpt-realtime-2.1' };
+  const call = await request('/api/voice-call', params);
   upstream.mock.restore();
   assert.equal(call.status, 200);
-  const { history, token } = await call.json();
-  assert.equal(token, 'temporary');
+  const { history, sdp } = await call.json();
+  assert.match(sdp, relayed);
   assert.deepEqual(history[0], { role: 'user', text: fixture.first });
   assert.equal(history.at(-1).role, 'assistant');
-  assert.equal((await request('/api/voice-call', { id: 'missing' })).status, 404);
+  assert.equal((await request('/api/voice-call', { ...params, id: 'missing' })).status, 404);
   const session = 'session&id=' + id;
   assert.deepEqual(await (await request(endpoint(session))).json(), prompt('session-rule'));
   assert.equal((await request('/api/send', { id, text: fixture.first, initialPrompt: prompt('bad') })).status, 400);

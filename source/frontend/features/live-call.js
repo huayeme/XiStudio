@@ -4,24 +4,6 @@ import { requestJson } from '../session.js';
 
 const text = i18n.liveCall;
 
-function gather(pc, signal) {
-  if (pc.iceGatheringState === 'complete') return;
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => finish(new Error('ICE_TIMEOUT')), 10000);
-    const abort = () => finish(signal.reason);
-    const check = () => { if (pc.iceGatheringState === 'complete') finish(); };
-    function finish(error) {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', abort);
-      pc.removeEventListener('icegatheringstatechange', check);
-      if (error) reject(error); else resolve();
-    }
-    signal.addEventListener('abort', abort, { once: true });
-    pc.addEventListener('icegatheringstatechange', check);
-    check();
-  });
-}
-
 function delegation(agent, actions, send, signal) {
   const form = el('div', 'xs-live-task');
   const hint = el('span', 't-caption', text.task);
@@ -71,7 +53,7 @@ function delegation(agent, actions, send, signal) {
   };
 }
 
-export async function startLive({ pc, channel, signal, sample, session, agent, actions, status, speaker, track,
+export async function startLive({ pc, channel, signal, sample, payload, agent, actions, status, speaker, track,
   update, connected, end, close, setHangup, setMute }) {
   const video = sample ? null : pc.addTransceiver('video', { direction: 'sendonly' });
   const preview = el('video', 'xs-live-camera');
@@ -181,9 +163,6 @@ export async function startLive({ pc, channel, signal, sample, session, agent, a
   }, { signal });
   await pc.setLocalDescription(await pc.createOffer());
   signal.throwIfAborted();
-  await gather(pc, signal);
-  signal.throwIfAborted();
-  const payload = sample ? { sample: true } : { id: session.id ?? null };
   const result = await requestJson('voice-call', { ...payload, sdp: pc.localDescription.sdp }, signal);
   if (result.partial) actions.before(el('p', 't-caption', text.partial));
   await pc.setRemoteDescription({ type: 'answer', sdp: result.sdp });
