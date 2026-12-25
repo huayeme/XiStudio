@@ -151,10 +151,11 @@ export function createSettings({
     defaultModelState.model = data.defaultModel?.id ?? '';
     syncModel();
   }
-  async function loadCatalog() {
+  async function loadCatalog(force = true) {
     try {
-      await catalog(applyCatalog);
-    } catch {
+      await catalog(applyCatalog, force);
+    } catch (error) {
+      if (error.name === 'AbortError') return;
       catalogState = 'error';
       syncModel();
     }
@@ -258,7 +259,7 @@ export function createSettings({
       rootDirty = null;
 
       if (catId === 'voice') {
-        rootDirty = renderVoiceSettings(content, preferences.voice);
+        rootDirty = renderVoiceSettings(content);
         return;
       }
       if (catId === 'general') {
@@ -1219,7 +1220,7 @@ export function createSettings({
     });
   }
 
-  loadCatalog();
+  loadCatalog(false);
   stage.append(settingsModal.root);
   settingsModal.root.tabIndex = -1;
   stage.onpointerdown = event => {

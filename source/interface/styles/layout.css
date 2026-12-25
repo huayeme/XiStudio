@@ -298,6 +298,7 @@ input.xs-sess-title {
   animation: xs-blink 1s infinite;
 }
 
+.xs-history-page { align-self: center; color: var(--fg-muted); }
 .xs-stream {
   width: 100%;
   max-width: var(--w-chat);

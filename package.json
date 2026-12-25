@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node source/backend/server.js",
-    "test": "node --test source/adapter/*.test.js source/backend/*.test.js"
+    "test": "node --test source/adapter/*.test.js source/backend/*.test.js tests/*.test.js"
   },
   "dependencies": {
     "@ai-sdk/assemblyai": "3.0.103",

@@ -1,3 +1,4 @@
+import { cache } from '../cache.js';
 import { i18n } from '../../interface/i18n/index.js';
 import { createButton, createFormSection, createIconButton, createPasswordInput, createSelect,
   createSettingRow, el, openConfirmDialog, showToast } from '../../interface/components/index.js';
@@ -5,37 +6,28 @@ import { requestJson } from '../session.js';
 
 const text = i18n.voice;
 
-export function renderVoiceSettings(content, cache) {
+const scope = ['voice'];
+
+export function renderVoiceSettings(content) {
   const service = createFormSection(text.service);
   const modes = createFormSection(text.modes);
   content.append(service, modes);
   let dirty = false, editingKey = false;
 
   async function refresh(data) {
-    if (data || !cache.pending) {
-      const task = { saving: !!data };
-      cache.pending = task;
-      task.result = requestJson('voice', data, AbortSignal.timeout(15000), state => {
-        if (cache.pending !== task) return;
-        cache.state = state;
-        cache.updated = Date.now();
-      }).finally(() => {
-        if (cache.pending === task) cache.pending = null;
-      });
-    }
-    const task = cache.pending;
-    if (task.saving || !cache.state) service.inert = modes.inert = true;
+    const saving = !!data || cache.saving(scope);
+    if (saving || !cache.peek(scope)) service.inert = modes.inert = true;
     try {
-      const state = await task.result;
-      if (cache.state !== state || !content.contains(service)) return;
-      if (task.saving || !editingKey) render(state);
+      const state = await cache.read(scope, () => requestJson('voice', data, AbortSignal.timeout(15000)), { write: !!data });
+      if (!content.contains(service) || state !== cache.peek(scope)) return;
+      if (saving || !editingKey) render(state);
     } catch {
-      if (!content.contains(service) || (!task.saving && cache.state)) return;
-      showToast(task.saving ? i18n.settings.saveFailed : text.loadFailed, 'error');
-      if (!task.saving) service.append(createButton(text.retry, { onClick() { this.remove(); refresh(); } }));
-      else if (!data || !('key' in data)) render(cache.state);
+      if (!content.contains(service) || (!saving && cache.peek(scope))) return;
+      showToast(saving ? i18n.settings.saveFailed : text.loadFailed, 'error');
+      if (!saving) service.append(createButton(text.retry, { onClick() { this.remove(); refresh(); } }));
+      else if (!data || !('key' in data)) render(cache.peek(scope));
     } finally {
-      if (!cache.pending) {
+      if (!cache.pending(scope)) {
         service.inert = false;
         modes.inert = dirty;
       }
@@ -101,7 +93,7 @@ export function renderVoiceSettings(content, cache) {
       modes.append(card);
     }
   }
-  if (cache.state) render(cache.state);
-  if (cache.pending || !cache.state || Date.now() - cache.updated > 30000) refresh();
+  if (cache.peek(scope)) render(cache.peek(scope));
+  if (!cache.fresh(scope)) refresh();
   return () => dirty;
 }

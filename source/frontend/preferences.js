@@ -1,3 +1,4 @@
+import { cache } from './cache.js';
 import { request, requestJson } from './session.js';
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -8,6 +9,7 @@ export function applyTheme(theme) {
 
 export async function loadPreferences() {
   const { profile, appearance, avatar, voice } = await requestJson('settings?include=voice', undefined, AbortSignal.timeout(15000));
+  if (voice) cache.put(['voice'], voice);
   const saved = structuredClone({ profile, appearance });
   const writes = new Map();
   applyTheme(appearance.theme);
@@ -39,7 +41,7 @@ export async function loadPreferences() {
     profile.avatar = result.avatar;
   }
   profile.avatar = avatar;
-  return { profile, appearance, update, setAvatar, voice: { state: voice, updated: Date.now() } };
+  return { profile, appearance, update, setAvatar };
 }
 
 export async function encodeAvatar(file) {

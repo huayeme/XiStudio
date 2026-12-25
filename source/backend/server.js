@@ -92,9 +92,17 @@ export async function createSite({ defaultWorkspace, dataDir }) {
         chats: [...chats.values()].sort((a, b) => b.updatedAt - a.updatedAt) });
     }
     if (req.method === 'GET' && pathname === '/api/chat') {
+      const limit = Number(searchParams.get('limit') ?? 20);
+      const cursors = ['before', 'after', 'around'].filter(key => searchParams.has(key));
+      const cursor = cursors[0];
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50 || cursors.length > 1 ||
+          (cursor && !/^[\w-]{1,128}$/.test(searchParams.get(cursor)))) return json(res, 400, { code: 'INVALID_INPUT' });
       const chat = await openChat(workspace, searchParams.get('id'));
-      try { return json(res, 200, { busy: chat.busy, model: chat.model, thinking: chat.thinking, messages: chat.history() }); }
-      finally { releaseLater(chat); }
+      try {
+        const page = chat.history(cursor ? { limit, [cursor]: searchParams.get(cursor) } : { limit });
+        if (!page) return json(res, 404, { code: 'NOT_FOUND' });
+        return json(res, 200, { busy: chat.busy, model: chat.model, thinking: chat.thinking, ...page });
+      } finally { releaseLater(chat); }
     }
     if (req.method !== 'POST' || !['/api/send', '/api/stop'].includes(pathname)) {
       return json(res, 404, { code: 'NOT_FOUND' });
@@ -133,7 +141,7 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       running.set(chat.id, { id: chat.id, title: (text.trim() || batch.files[0].name).slice(0, 64), updatedAt: Date.now() });
       try {
         const status = await chat.send(text, delta => push({ type: 'delta', text: delta }), model, instructions, batch.files, thinking, push);
-        push({ type: 'end', status, model: chat.model, thinking: chat.thinking, messages: chat.history() });
+        push({ type: 'end', status, model: chat.model, thinking: chat.thinking, ...chat.history({}) });
       } finally { running.delete(chat.id); }
       res.end();
     } finally { releaseLater(chat); }

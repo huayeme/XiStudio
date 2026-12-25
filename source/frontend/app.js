@@ -1,3 +1,5 @@
+import { cache } from './cache.js';
+import { createTimeline } from './features/timeline.js';
 import { i18n } from '../interface/i18n/index.js';
 import { logoutSite } from './session.js';
 import { renderAnswer, updateAnswer } from './features/answer.js';
@@ -32,7 +34,7 @@ export function mountApp(app, layout, compact, preferences) {
   let activeSession = { mode: 'empty' };
   let sidebar;
   const { profile: profileState, appearance } = preferences;
-  let syncModel;
+  let syncModel, syncComposer;
 
   const frame = el('div', 'xs-app-frame');
 
@@ -98,10 +100,15 @@ export function mountApp(app, layout, compact, preferences) {
     } catch (error) { showToast(chats.errorText(error), 'error'); }
   }
 
+  function scope(item) {
+    return ['history', workspaces.current.dir, item.id];
+  }
+
   function loadHistory(item) {
-    if (!item.id || item.sending || item.loading) return;
+    if (!item.id || item.sending || item.loading || item.paging) return;
+    if (item.after && item.generation !== 'running') return;
     if (item.turns && item.generation !== 'running' && item.generation !== 'error' &&
-      Date.now() - item.historyAt < 30000) return;
+      cache.fresh(scope(item))) return;
     refresh(item);
   }
 
@@ -112,26 +119,68 @@ export function mountApp(app, layout, compact, preferences) {
     }
   }
 
+  function mergeHistory(item, page, direction) {
+    const incoming = chats.toTurns(page.messages, page.paging.ids);
+    return chats.mergeTurns(item, incoming, page.paging, direction);
+  }
+
+  async function loadPage(direction) {
+    const item = activeSession;
+    const cursor = item[direction];
+    if (!cursor || item.loading || item.sending || item.paging || closePromptEditor) return;
+    item.paging = direction;
+    timeline.loading(item, direction, true);
+    try {
+      const page = await chats.historyOf(scope(item), direction, cursor);
+      if (item[direction] !== cursor || item.sending || (item === activeSession && closePromptEditor)) return;
+      mergeHistory(item, page, direction);
+      if (direction === 'after' && !item.after) {
+        item.model = page.model;
+        item.generation = page.busy ? 'running' : 'done';
+        sessionViews.get(item)?.();
+      }
+      if (item === activeSession) renderAppFrame(true);
+    } catch (error) {
+      if (item === activeSession && error.name !== 'AbortError') showToast(chats.errorText(error), 'error');
+    } finally {
+      item.paging = null;
+      timeline.loading(item, direction, false);
+      if (!item.sending && item.generation === 'running' && !item.poll) {
+        item.poll = setTimeout(() => refresh(item), 1500);
+      }
+    }
+  }
+
   async function refresh(item) {
-    if (item.loading || item.sending) return;
     clearTimeout(item.poll);
-    const wasRunning = item.generation === 'running' && item.turns;
+    item.poll = null;
+    if (item.loading || item.sending || item.paging) return;
+    const previous = item.generation;
+    const anchor = !item.turns && timeline.saved(item)?.anchor?.split(':')[0];
+    let changed = false;
     item.loading = true;
     try {
-      const { messages, busy, model, thinking } = await chats.historyOf(item.id);
-      item.model = model;
-      item.thinking ??= thinking;
-      item.turns = chats.toTurns(messages);
-      item.historyAt = Date.now();
-      item.generation = busy ? 'running' : 'done';
-      if (busy && (activeSession === item || wasRunning)) item.poll = setTimeout(() => refresh(item), 1500);
+      const page = await chats.historyOf(scope(item), anchor ? 'around' : null, anchor, true);
+      if (anchor && !page.paging.after) cache.put(scope(item), page);
+      item.model = page.model;
+      item.thinking ??= page.thinking;
+      // Poll status without moving readers from an older page to the latest one.
+      if (!item.after || previous === 'error') changed = mergeHistory(item, page);
+      item.generation = page.busy ? 'running' : 'done';
+      if (page.busy && (activeSession === item || previous === 'running')) {
+        item.poll = setTimeout(() => refresh(item), 1500);
+      }
     } catch (error) {
+      if (error.name === 'AbortError') return;
       item.generation = 'error';
       if (item === activeSession && item.turns) showToast(chats.errorText(error), 'error');
     } finally {
       item.loading = false;
       sessionViews.get(item)?.();
-      if (activeSession === item && !(wasRunning && item.generation === 'running')) renderAppFrame(true);
+      if (activeSession === item) {
+        if (changed || !item.turns || previous !== item.generation) renderAppFrame(true);
+        else syncModel();
+      }
     }
   }
 
@@ -147,9 +196,12 @@ export function mountApp(app, layout, compact, preferences) {
 
   async function sendMessage(item, text, files) {
     if (item.sending || item.loading || (!text && !files.length)) return;
+    closePromptEditor?.();
     const { choice, hint } = composerModel(item.selection ?? item.model);
     if (!choice) return showToast(hint);
     clearTimeout(item.poll);
+    item.poll = null;
+    if (item.id) cache.invalidate(...scope(item));
     const quote = item.quoteDraft;
     const question = quote ? `> ${quote}\n\n${text}` : text;
     const turn = { question, attachments: files, answer: '', parts: [], pending: true };
@@ -163,7 +215,7 @@ export function mountApp(app, layout, compact, preferences) {
     if (index >= 0) sessions.splice(index, 1);
     sessions.unshift(item);
     renderSessions();
-    renderAppFrame();
+    renderAppFrame(false, true);
     if (!mobile) chatFoot.querySelector('textarea')?.focus({ preventScroll: true });
     try {
       item.upload = new AbortController();
@@ -186,8 +238,9 @@ export function mountApp(app, layout, compact, preferences) {
       item.model = result.model;
       item.thinking = result.thinking;
       item.selection = null;
-      item.turns = chats.toTurns(result.messages);
-      item.historyAt = Date.now();
+      mergeHistory(item, result);
+      cache.put(scope(item), result);
+      cache.invalidate('chats');
       item.generation = result.status;
       item.unread = item !== activeSession;
       if (result.status === 'truncated') showToast(i18n.chat.lengthLimit);
@@ -229,6 +282,8 @@ export function mountApp(app, layout, compact, preferences) {
   function selectSession(item) {
     sidebar.close();
     const previous = activeSession;
+    closePromptEditor?.();
+    timeline.save();
     activeSession = item ?? { mode: 'empty' };
     activeSession.unread = false;
     remember();
@@ -588,7 +643,8 @@ export function mountApp(app, layout, compact, preferences) {
     editor.scrollIntoView({ block: 'nearest', container: 'nearest', behavior: 'instant' });
   }
 
-  function appendTurn(stream, turn, ...content) {
+  function buildTurn(turn) {
+    const content = renderAnswer(turn, appearance);
     const user = el('div', 'xs-msg-user t-body');
     const promptText = el('span', '', turn.question);
     const promptActions = el('div', 'xs-msg-actions');
@@ -628,10 +684,10 @@ export function mountApp(app, layout, compact, preferences) {
       user.prepend(quote);
     }
     user.hidden = !turn.question && !turn.attachments?.length;
-    stream.append(user, reply);
-    writableActions.push(quotePrompt, editPrompt, forkPrompt, quoteReply, regenerateReply, forkReply);
-    idleActions.push(editPrompt, forkPrompt, regenerateReply, forkReply);
-    return replyActions;
+    replyActions.hidden = !!turn.pending || !turn.answer;
+    return { user, reply,
+      writable: [quotePrompt, editPrompt, forkPrompt, quoteReply, regenerateReply, forkReply],
+      idle: [editPrompt, forkPrompt, regenerateReply, forkReply] };
   }
 
   function syncReadOnly() {
@@ -647,6 +703,7 @@ export function mountApp(app, layout, compact, preferences) {
   function syncAppearance() {
     const greeting = chatBody.querySelector('.xs-greeting');
     if (greeting) greeting.hidden = !appearance.greeting;
+    timeline.clearInactive();
     for (const thinking of chatBody.querySelectorAll('[data-thinking]')) thinking.hidden = !appearance.thinking;
     for (const panel of chatBody.querySelectorAll('details:not([data-thinking])')) panel.open = appearance.tools === 'expanded';
   }
@@ -670,7 +727,6 @@ export function mountApp(app, layout, compact, preferences) {
   function buildComposer() {
     const item = activeSession;
     const box = el('div', 'xs-composer');
-    const missingHistory = item.mode === 'chat' && !item.turns;
     let skeleton;
     const ta = document.createElement('textarea');
     ta.rows = 1;
@@ -775,6 +831,7 @@ export function mountApp(app, layout, compact, preferences) {
     }
     syncModel = () => {
       availability = composerModel(item.selection ?? item.model);
+      const missingHistory = item.mode === 'chat' && !item.turns;
       const waiting = missingHistory ? item.loading : !!availability.loading;
       box.inert = missingHistory || waiting;
       box.setAttribute('aria-busy', String(waiting));
@@ -797,10 +854,13 @@ export function mountApp(app, layout, compact, preferences) {
       ta.placeholder = availability.hint || placeholder;
       syncSendState();
     };
-    function syncComposer() {
+    syncComposer = () => {
       const compacting = Boolean(item.compaction);
       const running = item.generation === 'running' || compacting;
       if (running) closePromptEditor?.();
+      modelBtn.disabled = running;
+      if (running) sendBtn.disabled = false;
+      if (!ta.readOnly && ta.value !== (item.messageDraft ?? '')) ta.value = item.messageDraft ?? '';
       for (const button of idleActions) button.disabled = running;
       sendBtn.title = sendBtn.ariaLabel = compacting ? i18n.chat.stopCompacting : running ? i18n.chat.stop : i18n.chat.send;
       sendBtn.replaceChildren(iconEl(running ? 'stop' : 'send'));
@@ -846,41 +906,43 @@ export function mountApp(app, layout, compact, preferences) {
     return skeleton;
   }
 
-  function renderAppFrame(preserve = false) {
-    const focused = preserve && document.activeElement?.matches('.xs-composer textarea');
-    const scroll = chatBody.scrollTop;
-    const reading = preserve && chatBody.scrollHeight - scroll - chatBody.clientHeight > 48;
-    const { mode } = activeSession;
-    closePromptEditor = null;
+  const timeline = createTimeline(chatBody, () => activeSession, scope, loadPage, buildTurn);
+  let mounted, mountedMode;
+  function renderAppFrame(preserve = false, follow = false) {
+    const item = activeSession;
+    const { mode } = item;
+    const same = mounted === item && mountedMode === mode;
+    const position = follow ? null : (same && preserve && timeline.capture()) || timeline.saved(item);
+    if (!same) {
+      closePromptEditor = null;
+      chatFoot.replaceChildren(quoteBar);
+      mounted = item;
+      mountedMode = mode;
+    }
     writableActions.length = 0;
     idleActions.length = 0;
-    chatBody.replaceChildren();
-    chatFoot.replaceChildren(quoteBar);
     syncQuote();
-
     firstPrompt.hidden = mode !== 'empty';
     if (mode === 'empty') {
       setSessionTitle(chatTitle, i18n.chat.newTitle);
       chatBody.className = 'xs-chat-body empty-mode';
-      chatBody.append(el('h2', 'xs-greeting t-title', i18n.chat.greeting), buildComposer());
+      timeline.render(null);
+      chatBody.replaceChildren(el('h2', 'xs-greeting t-title', i18n.chat.greeting), buildComposer());
+      chatBody.querySelector('.xs-greeting').hidden = !appearance.greeting;
     } else {
-      setSessionTitle(chatTitle, activeSession.title || i18n.chat.conversation);
+      setSessionTitle(chatTitle, item.title || i18n.chat.conversation);
       chatBody.className = 'xs-chat-body';
-
-      const stream = el('div', 'xs-stream');
-      for (const turn of activeSession.turns ?? []) {
-        const actions = appendTurn(stream, turn, ...renderAnswer(turn, appearance));
-        actions.hidden = !!turn.pending || !turn.answer;
+      const rows = timeline.render(item, item.turns ? null : historyPlaceholder());
+      for (const row of rows) {
+        writableActions.push(...row.writable);
+        idleActions.push(...row.idle);
       }
-      if (!activeSession.turns) stream.append(historyPlaceholder());
-      chatBody.append(stream);
-      chatFoot.append(buildComposer());
+      if (same) syncComposer();
+      else chatFoot.append(buildComposer());
     }
     syncReadOnly();
-    syncAppearance();
     chatHeight = chatBody.clientHeight;
-    chatBody.scrollTop = reading ? scroll : mode === 'chat' ? chatBody.scrollHeight : 0;
-    if (focused) pane.querySelector('.xs-composer textarea')?.focus({ preventScroll: true });
+    if (mode === 'chat') timeline.restore(position);
   }
 
   const settings = createSettings({

@@ -217,6 +217,8 @@ export default {
     settingsFailed: 'Settings write failed',
   },
   history: {
+    before: '加载更早的消息',
+    after: '加载更新的消息',
     selectTitle: title => `选择 ${title}`,
     select: '选择',
     search: '搜索对话标题',

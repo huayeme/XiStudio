@@ -69,9 +69,9 @@ function handle(instance, key) {
     get model() { check('model'); return instance.model; },
     get thinking() { check('history'); return instance.thinking; },
     get busy() { return !closed && instance.busy; },
-    history() {
+    history(options) {
       check('history');
-      try { return instance.history(); }
+      try { return instance.history(options); }
       catch { throw new ChatError('ENGINE_FAILED', 'history'); }
     },
     async send(text, onDelta = () => {}, model = null, instructions = {}, files = [], level, onActivity = () => {}) {

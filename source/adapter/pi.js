@@ -1,3 +1,4 @@
+import { historyPage } from './history-page.js';
 import { i18n } from '../interface/i18n/index.js';
 import { constants } from 'node:fs';
 import { open as openFile } from 'node:fs/promises';
@@ -52,9 +53,9 @@ function output(content) {
   return (content ?? []).map(part => part.type === 'text' ? part.text : part.type === 'image' ? i18n.settings.image : '').join('\n');
 }
 
-function messages(manager, busy) {
+function messages(branch, busy) {
   const tools = new Map();
-  return manager.getBranch().flatMap((entry, index, branch) => {
+  return branch.flatMap((entry, index) => {
     if (entry.type !== 'message') return [];
     const { role, timestamp, content, toolCallId, isError } = entry.message;
     if (role === 'user') {
@@ -141,7 +142,10 @@ async function connect(cwd, manager) {
     get model() { return ref(session.model); },
     get busy() { return run !== null || !session.isIdle; },
     get thinking() { return thinking; },
-    history() { return messages(manager, this.busy); },
+    history(options) {
+      const branch = manager.getBranch();
+      return options ? historyPage(branch, options, entries => messages(entries, this.busy)) : messages(branch, this.busy);
+    },
     async send(text, onDelta, selection, prompts, files, level, onActivity) {
       instructions = prompts;
       run = 'sending';

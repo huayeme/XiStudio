@@ -1,3 +1,4 @@
+import { cache } from './cache.js';
 import { request, requestJson } from './session.js';
 import { i18n } from '../interface/i18n/index.js';
 const errors = {
@@ -17,16 +18,31 @@ export function errorText(error) {
   return errors[error.message] || i18n.errors.connection;
 }
 
-export const catalog = apply => requestJson('models', undefined, AbortSignal.timeout(15000), apply);
-export const logout = async provider => requestJson('provider-logout', { provider });
+export async function catalog(apply, force) {
+  const data = await cache.read(['models'], () => requestJson('models', undefined, AbortSignal.timeout(15000)), { force });
+  apply(data);
+}
+async function changeCatalog(path, data) {
+  const updated = await requestJson(path, data);
+  return cache.put(['models'], updated);
+}
+export const logout = provider => changeCatalog('provider-logout', { provider });
 export const answer = async (id, value, signal) => requestJson('provider-answer', { id, value }, signal);
 export async function login(provider, method, signal, onEvent) {
-  return request('provider-login', { provider, method }, signal, { stream: response => readStream(response, onEvent) });
+  const result = await request('provider-login', { provider, method }, signal, { stream: response => readStream(response, onEvent) });
+  cache.invalidate('models');
+  return result;
 }
-export const saveDefault = async selection => requestJson('default-model', selection);
-export const list = async () => requestJson('chats');
-export const historyOf = async id => requestJson('chat?id=' + encodeURIComponent(id), undefined, AbortSignal.timeout(15000));
-export const stop = async id => requestJson('stop', { id });
+export const saveDefault = selection => changeCatalog('default-model', selection);
+export const list = () => cache.read(['chats'], () => requestJson('chats', undefined, AbortSignal.timeout(15000)));
+export const stop = id => requestJson('stop', { id });
+
+export function historyOf(scope, direction, cursor, force = false) {
+  const params = new URLSearchParams({ id: scope[2] });
+  if (direction && cursor) params.set(direction, cursor);
+  const key = direction ? [...scope, direction, cursor] : scope;
+  return cache.read(key, () => requestJson('chat?' + params, undefined, AbortSignal.timeout(15000)), { force });
+}
 
 const uploaded = new WeakMap();
 
@@ -94,7 +110,7 @@ export function applyEvent(turn, event) {
   return part;
 }
 
-export function toTurns(messages) {
+export function toTurns(messages, ids) {
   const turns = [];
   for (const message of messages) {
     const { role, text, attachments } = message;
@@ -106,5 +122,36 @@ export function toTurns(messages) {
       if (role === 'assistant') turn.answer += (turn.answer ? '\n\n' : '') + text;
     }
   }
+  for (const [index, turn] of turns.entries()) turn.id = ids[index];
   return turns;
+}
+
+export function mergeTurns(item, turns, paging, direction) {
+  const old = item.turns ?? [];
+  const byId = new Map(old.map(turn => [turn.id, turn]));
+  const incoming = turns.map(turn => {
+    const prior = byId.get(turn.id);
+    return prior && JSON.stringify(prior) === JSON.stringify(turn) ? prior : turn;
+  });
+  let next, before = paging.before, after = paging.after;
+  if (direction === 'before' || direction === 'after') {
+    const added = incoming.filter(turn => !byId.has(turn.id));
+    if (direction === 'before') {
+      next = [...added, ...old];
+      after = item.after;
+    } else {
+      next = [...old, ...added];
+      before = item.before;
+    }
+  } else {
+    const overlap = old.findIndex(turn => turn.id === incoming[0]?.id);
+    if (overlap > 0 && before) {
+      next = [...old.slice(0, overlap), ...incoming];
+      before = item.before;
+    } else next = incoming;
+  }
+  const changed = !item.turns || old.length !== next.length || next.some((turn, i) => turn !== old[i]) ||
+    item.before !== before || item.after !== after;
+  if (changed) Object.assign(item, { turns: next, before, after });
+  return changed;
 }

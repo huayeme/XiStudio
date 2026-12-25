@@ -39,4 +39,14 @@ test(fixture.activity, { timeout: 30000 }, async t => {
   assert.equal(requests.at(-1).reasoning_effort, undefined);
   await send(id, fixture.hello, 'auto');
   assert.equal(requests.at(-1).reasoning_effort, 'medium');
+  const path = '/api/chat?id=' + id;
+  const latest = await (await request(path + '&limit=1')).json();
+  const older = await (await request(path + '&limit=2&before=' + latest.paging.before)).json();
+  assert.deepEqual(older.messages, failure.at(-1).messages);
+  assert.equal(older.paging.before, null);
+  const newer = await (await request(path + '&after=' + older.paging.after)).json();
+  assert.deepEqual(newer.messages, latest.messages);
+  assert.equal((await request(path + '&limit=51')).status, 400);
+  assert.equal((await request(path + '&before=x&after=y')).status, 400);
+  assert.equal((await request(path + '&before=missing')).status, 404);
 });
