@@ -145,10 +145,10 @@ export async function openPreferences(dataDir, database) {
     pending = task.catch(() => {});
     return task;
   }
-  return async (req, res, path) => {
+  return async (req, res, path, voice) => {
     const invalid = () => json(res, 400, { code: 'INVALID_INPUT' });
     if (req.method === 'GET') {
-      if (path === '/api/settings') return json(res, 200, { ...settings.read(), avatar: version });
+      if (path === '/api/settings') return json(res, 200, { ...settings.read(), avatar: version, voice: voice?.() });
       if (!avatar) return json(res, 404, { code: 'NOT_FOUND' });
       res.writeHead(200, { 'Content-Type': 'image/webp' });
       return res.end(avatar);

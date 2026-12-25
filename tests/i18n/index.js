@@ -1,4 +1,5 @@
 export const fixture = {
+  catalogCache: 'coalesce concurrent model reads and discard failed or invalidated entries',
   diagnostics: 'correlate redacted client and server timings and classify stream failures',
   activity: 'stream thinking and tool execution, restore ordered history and apply session reasoning levels',
   thought: '检查测试文件',

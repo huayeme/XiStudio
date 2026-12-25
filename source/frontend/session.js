@@ -84,7 +84,7 @@ export async function request(path, data, signal, read = {}) {
   const slow = setTimeout(() => record('slow'), 5000);
   const headers = { 'X-Request-ID': id };
   try {
-    const response = await fetch('../api/' + path, data === undefined ? { signal, headers, cache: 'no-store' } : {
+    const response = await fetch('../api/' + path, data === undefined ? { signal, headers, cache: route === 'models' ? 'default' : 'no-store' } : {
       method: 'POST', signal, keepalive: path === 'settings',
       headers: { ...headers, 'Content-Type': binary ? 'application/octet-stream' : 'application/json', 'X-CSRF-Token': csrfToken },
       body: binary ? data : JSON.stringify(data),

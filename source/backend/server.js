@@ -1,6 +1,8 @@
 import { i18n } from '../interface/i18n/index.js';
 import { createServer } from 'node:http';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { loadAssets } from './assets.js';
+import { catalogCache } from './catalog.js';
+import { realpath, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { projectRoot } from '../project.js';
 import { loadConfig } from './config.js';
@@ -14,32 +16,7 @@ import { createAccess } from './access.js';
 import { body, json } from './http.js';
 import { acquireInstance } from './instance.js';
 
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
-const publicModules = new Set([
-  '/frontend/main.js', '/frontend/access.js', '/frontend/session.js',
-  '/interface/components/index.js', '/interface/icons/index.js',
-  '/interface/i18n/index.js', '/interface/i18n/zh-CN.js',
-]);
 const statusCodes = { INVALID_INPUT: 400, NOT_FOUND: 404, BUSY: 409, NO_MODEL: 409, MODEL_UNAVAILABLE: 409, CLOSED: 409, SEND_FAILED: 502 };
-
-async function serveFile(path, res) {
-  if (path === '/frontend/marked.js') {
-    const file = await readFile(new URL(import.meta.resolve('marked')));
-    res.writeHead(200, { 'Content-Type': types.js });
-    return res.end(file);
-  }
-  if (path === '/' || path === '/interface') {
-    res.writeHead(302, { Location: './interface/' });
-    return res.end();
-  }
-  if (path === '/interface/') path += 'index.html';
-  const match = /^\/(?:frontend|interface)\/(?:[\w-]+\/)*[\w-]+\.(html|js|css|woff2)$/.exec(path);
-  if (!match) return json(res, 404, { code: 'NOT_FOUND' });
-  const file = await readFile(new URL('..' + path, import.meta.url)).catch(() => null);
-  if (!file) return json(res, 404, { code: 'NOT_FOUND' });
-  res.writeHead(200, { 'Content-Type': types[match[1]] });
-  res.end(file);
-}
 
 function authority(address, port) {
   const host = address.includes(':') ? `[${address}]` : address;
@@ -60,7 +37,9 @@ export async function createSite({ defaultWorkspace, dataDir }) {
   if (!(await stat(workspace)).isDirectory()) throw new Error(i18n.server.invalidDirectory);
   const { ChatError, checkModel, validThinking, createChat, openChat, listChats, getCatalog, setProviderKey, setDefaultModel, logoutProvider } = await import('../adapter/index.js');
   const { createLogins } = await import('./login.js');
-  const logins = createLogins();
+  const assets = await loadAssets();
+  const catalog = catalogCache(() => getCatalog(workspace));
+  const logins = createLogins(catalog.invalidate);
   const running = new Map();
   const idle = new Map();
   function releaseLater(chat) {
@@ -77,23 +56,18 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       return json(res, 403, { code: 'FORBIDDEN' });
     }
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');
-    if (req.method === 'GET') {
-      if (pathname === '/interface/login') return serveFile('/interface/index.html', res);
-      if (publicModules.has(pathname) || /^\/interface\/(?:styles|components|icons|fonts)\/[\w-]+\.(?:css|woff2)$/.test(pathname)) {
-        return serveFile(pathname, res);
-      }
-    }
+    if (req.method === 'GET' && assets.isPublic(pathname)) return assets.serve(pathname, res);
     if (await access.handle(req, res, pathname)) return;
     trace?.authorized();
     if (req.method === 'POST' && pathname === '/api/diagnostics') return log.receive(req, res);
-    if (req.method === 'GET' && !pathname.startsWith('/api/')) return serveFile(pathname, res);
+    if (req.method === 'GET' && !pathname.startsWith('/api/')) return assets.serve(pathname, res);
     if (req.method === 'POST' && pathname === '/api/upload') return uploads.upload(req, res, searchParams);
     if (req.method === 'GET' && pathname === '/api/preview') return uploads.preview(res, searchParams.get('token'));
     if (pathname === '/api/prompt') return prompts.handle(req, res, searchParams);
     if (pathname === '/api/voice') return voice.settings(req, res);
-    if (pathname === '/api/settings' || pathname === '/api/avatar') return preferences(req, res, pathname);
+    if (pathname === '/api/settings' || pathname === '/api/avatar') return preferences(req, res, pathname, searchParams.get('include') === 'voice' ? voice.view : undefined);
     if (req.method === 'GET' && pathname === '/api/models') {
-      return json(res, 200, await getCatalog(workspace));
+      return catalog.send(req, res);
     }
     if (req.method === 'POST' && pathname === '/api/provider-login') {
       return logins.start(await body(req) ?? {}, res);
@@ -108,7 +82,8 @@ export async function createSite({ defaultWorkspace, dataDir }) {
       if (pathname === '/api/provider-key') await setProviderKey(data?.provider, data?.key);
       else if (pathname === '/api/provider-logout') await logoutProvider(data?.provider);
       else await setDefaultModel(workspace, data);
-      return json(res, 200, await getCatalog(workspace));
+      catalog.invalidate();
+      return catalog.send(req, res);
     }
     if (req.method === 'GET' && pathname === '/api/chats') {
       const chats = new Map((await listChats(workspace)).map(row => [row.id, row]));

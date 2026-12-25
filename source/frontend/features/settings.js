@@ -261,7 +261,7 @@ export function createSettings({
       rootDirty = null;
 
       if (catId === 'voice') {
-        rootDirty = renderVoiceSettings(content);
+        rootDirty = renderVoiceSettings(content, preferences.voice);
         return;
       }
       if (catId === 'general') {

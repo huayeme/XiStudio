@@ -66,7 +66,7 @@ export function createVoice(db) {
       sockets.close();
     });
   }
-  return { settings, attach };
+  return { settings, attach, view };
 }
 
 export function voiceSession(ws, config, run = recognize) {

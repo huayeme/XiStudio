@@ -5,28 +5,40 @@ import { requestJson } from '../session.js';
 
 const text = i18n.voice;
 
-export function renderVoiceSettings(content) {
+export function renderVoiceSettings(content, cache) {
   const service = createFormSection(text.service);
   const modes = createFormSection(text.modes);
   content.append(service, modes);
-  let dirty = false, saved;
+  let dirty = false, editingKey = false;
 
   async function refresh(data) {
-    service.inert = modes.inert = true;
-    try {
-      await requestJson('voice', data, AbortSignal.timeout(15000), state => {
-        if (!content.contains(service)) return;
-        saved = state;
-        render(state);
+    if (data || !cache.pending) {
+      const task = { saving: !!data };
+      cache.pending = task;
+      task.result = requestJson('voice', data, AbortSignal.timeout(15000), state => {
+        if (cache.pending !== task) return;
+        cache.state = state;
+        cache.updated = Date.now();
+      }).finally(() => {
+        if (cache.pending === task) cache.pending = null;
       });
+    }
+    const task = cache.pending;
+    if (task.saving || !cache.state) service.inert = modes.inert = true;
+    try {
+      const state = await task.result;
+      if (cache.state !== state || !content.contains(service)) return;
+      if (task.saving || !editingKey) render(state);
     } catch {
-      if (!content.contains(service)) return;
-      showToast(data ? i18n.settings.saveFailed : text.loadFailed, 'error');
-      if (!data) service.append(createButton(text.retry, { onClick() { this.remove(); refresh(); } }));
-      else if (!('key' in data)) render(saved);
+      if (!content.contains(service) || (!task.saving && cache.state)) return;
+      showToast(task.saving ? i18n.settings.saveFailed : text.loadFailed, 'error');
+      if (!task.saving) service.append(createButton(text.retry, { onClick() { this.remove(); refresh(); } }));
+      else if (!data || !('key' in data)) render(cache.state);
     } finally {
-      service.inert = false;
-      modes.inert = dirty;
+      if (!cache.pending) {
+        service.inert = false;
+        modes.inert = dirty;
+      }
     }
   }
 
@@ -43,16 +55,19 @@ export function renderVoiceSettings(content) {
       modes.inert = value;
     }
     function showKey() {
+      editingKey = false;
       editing(false);
       key.replaceChildren(el('span', 't-caption', text.configured), createButton(i18n.settings.change, { onClick: editKey }));
     }
     function editKey() {
+      editingKey = configured;
       const { root, input } = createPasswordInput({ placeholder: i18n.providers.apiKey });
       input.ariaLabel = i18n.providers.apiKey;
       input.autocomplete = 'off';
       input.maxLength = 4096;
       const submit = createButton(text.save, { size: 'sm', disabled: true, onClick: () => save({ key: input.value.trim() }) });
       input.oninput = () => {
+        editingKey = configured || !!input.value;
         submit.disabled = !input.value.trim();
         editing(!submit.disabled);
       };
@@ -86,6 +101,7 @@ export function renderVoiceSettings(content) {
       modes.append(card);
     }
   }
-  refresh();
+  if (cache.state) render(cache.state);
+  if (cache.pending || !cache.state || Date.now() - cache.updated > 30000) refresh();
   return () => dirty;
 }

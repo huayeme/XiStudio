@@ -32,6 +32,11 @@ test(fixture.voiceSettings, { timeout: 20000 }, async t => {
   const updated = await (await settings({ provider: 'openai', key, mode: 'live' })).json();
   assert.equal(updated.configured, true);
   assert.ok(!JSON.stringify(updated).includes(key));
+  const startup = await client.request('/api/settings?include=voice');
+  assert.equal(startup.headers.get('cache-control'), 'no-store');
+  const preferences = await startup.json();
+  assert.deepEqual(preferences.voice, updated);
+  assert.ok(!JSON.stringify(preferences).includes(key));
   const model = 'whisper-large-v3';
   const groq = await (await settings({ provider: 'groq', mode: 'file', model })).json();
   assert.equal(groq.configured, false);

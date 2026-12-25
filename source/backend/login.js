@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ChatError, loginProvider } from '../adapter/index.js';
 
-export function createLogins() {
+export function createLogins(onSuccess) {
   const answers = new Map();
   const active = new Set();
   return {
@@ -42,6 +42,7 @@ export function createLogins() {
             }
           },
         });
+        onSuccess();
         emit({ type: 'end' });
         res.end();
       } finally {

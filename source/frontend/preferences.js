@@ -7,7 +7,7 @@ export function applyTheme(theme) {
 }
 
 export async function loadPreferences() {
-  const { profile, appearance, avatar } = await requestJson('settings', undefined, AbortSignal.timeout(15000));
+  const { profile, appearance, avatar, voice } = await requestJson('settings?include=voice', undefined, AbortSignal.timeout(15000));
   const saved = structuredClone({ profile, appearance });
   const writes = new Map();
   applyTheme(appearance.theme);
@@ -39,7 +39,7 @@ export async function loadPreferences() {
     profile.avatar = result.avatar;
   }
   profile.avatar = avatar;
-  return { profile, appearance, update, setAvatar };
+  return { profile, appearance, update, setAvatar, voice: { state: voice, updated: Date.now() } };
 }
 
 export async function encodeAvatar(file) {
